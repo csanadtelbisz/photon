@@ -1,0 +1,190 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Photon.App.ViewModels"
+        x:Class="Photon.App.Views.SyncWindow"
+        x:DataType="vm:SyncViewModel"
+        Icon="avares://Photon/Assets/icon.png"
+        Title="Synchronization"
+        Width="1300" Height="800" MinWidth="900" MinHeight="500"
+        WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <!-- Extra Material-style geometries used only by this window. -->
+    <StreamGeometry x:Key="IconArrowRight">M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4z</StreamGeometry>
+    <StreamGeometry x:Key="IconArrowLeft">M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z</StreamGeometry>
+    <StreamGeometry x:Key="IconTag">M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z</StreamGeometry>
+    <StreamGeometry x:Key="IconOnlyLeft">M15 7v10l-5-5zM4 4h2v16H4z</StreamGeometry>
+    <StreamGeometry x:Key="IconOnlyRight">M9 7v10l5-5zM18 4h2v16h-2z</StreamGeometry>
+    <StreamGeometry x:Key="IconEqual">M4 9h16v2H4zm0 4h16v2H4z</StreamGeometry>
+    <StreamGeometry x:Key="IconMeta">M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm4 12H8v-1c0-1.33 2.67-2 4-2s4 .67 4 2v1z</StreamGeometry>
+    <StreamGeometry x:Key="IconCompress">M8 19h3v3h2v-3h3l-4-4-4 4zm8-15h-3V1h-2v3H8l4 4 4-4z</StreamGeometry>
+    <StreamGeometry x:Key="IconDiff">M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z</StreamGeometry>
+    <StreamGeometry x:Key="IconCompareImage">M10 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h5v2h2V1h-2v2zm0 15H5l5-6v6zm9-15h-5v2h5v13l-5-6v9h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z</StreamGeometry>
+    <StreamGeometry x:Key="IconCompareMetadata">M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z</StreamGeometry>
+  </Window.Resources>
+
+  <Window.Styles>
+    <Style Selector="ToggleButton.filter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PhotonBorder}" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Margin" Value="2,0" />
+    </Style>
+    <Style Selector="ToggleButton.filter:checked">
+      <Setter Property="Background" Value="{DynamicResource PhotonSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PhotonAccent}" />
+    </Style>
+    <Style Selector="Border.cell">
+      <Setter Property="Background" Value="{DynamicResource PhotonThumbBg}" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10">
+    <!-- Filter toolbar + progress -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+        <Button Classes="accent" Content="Compare" Command="{Binding CompareCommand}" MinWidth="90" />
+        <CheckBox Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" VerticalAlignment="Center" />
+        <Border Width="1" Margin="4,2" Background="{DynamicResource PhotonBorder}" />
+        <ToggleButton Classes="filter" IsChecked="{Binding ShowOnlyLeft}" ToolTip.Tip="Files only on the left (copy left -> right)">
+          <PathIcon Data="{StaticResource IconOnlyLeft}" Width="16" Height="16" />
+        </ToggleButton>
+        <ToggleButton Classes="filter" IsChecked="{Binding ShowOnlyRight}" ToolTip.Tip="Files only on the right (copy right -> left)">
+          <PathIcon Data="{StaticResource IconOnlyRight}" Width="16" Height="16" />
+        </ToggleButton>
+        <ToggleButton Classes="filter" IsChecked="{Binding ShowEqual}" ToolTip.Tip="Equal files">
+          <PathIcon Data="{StaticResource IconEqual}" Width="16" Height="16" />
+        </ToggleButton>
+        <ToggleButton Classes="filter" IsChecked="{Binding ShowMetadata}" ToolTip.Tip="Same pixels, different metadata">
+          <PathIcon Data="{StaticResource IconMeta}" Width="16" Height="16" />
+        </ToggleButton>
+        <ToggleButton Classes="filter" IsChecked="{Binding ShowCompression}" ToolTip.Tip="Same image, different compression">
+          <PathIcon Data="{StaticResource IconCompress}" Width="16" Height="16" />
+        </ToggleButton>
+        <ToggleButton Classes="filter" IsChecked="{Binding ShowDifferent}" ToolTip.Tip="Different image">
+          <PathIcon Data="{StaticResource IconDiff}" Width="16" Height="16" />
+        </ToggleButton>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+        <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Classes="muted" />
+        <ProgressBar Width="160" Minimum="0" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsBusy}" />
+        <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Column headers showing the two paths -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,140,*" Margin="2,0,2,6">
+      <Grid Grid.Column="0" ColumnDefinitions="*,Auto" Margin="0,0,6,0">
+        <TextBox Text="{Binding LeftPath}" PlaceholderText="Left folder" HorizontalContentAlignment="Center"
+                 VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="icon" Click="OnPickLeft" ToolTip.Tip="Choose left folder" Margin="4,0,0,0">
+          <PathIcon Data="{StaticResource IconFolder}" Width="18" Height="18" />
+        </Button>
+      </Grid>
+      <TextBlock Grid.Column="1" Text="Actions" FontWeight="SemiBold" TextAlignment="Center" VerticalAlignment="Center"
+                 Classes="muted" />
+      <Grid Grid.Column="2" ColumnDefinitions="*,Auto" Margin="6,0,0,0">
+        <TextBox Text="{Binding RightPath}" PlaceholderText="Right folder" HorizontalContentAlignment="Center"
+                 VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="icon" Click="OnPickRight" ToolTip.Tip="Choose right folder" Margin="4,0,0,0">
+          <PathIcon Data="{StaticResource IconFolder}" Width="18" Height="18" />
+        </Button>
+      </Grid>
+    </Grid>
+
+    <!-- Result list -->
+    <Border Grid.Row="2" Classes="island">
+      <ListBox x:Name="RowList" ItemsSource="{Binding Rows}" Background="Transparent"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               SelectionMode="Single">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SyncRowViewModel">
+            <Border Height="88" Background="{Binding CategoryTint}" CornerRadius="4" Padding="4">
+              <Grid ColumnDefinitions="*,140,*">
+                <!-- Left cell -->
+                <Border Grid.Column="0" Classes="cell" IsVisible="{Binding HasLeft}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Width="84" Height="63" Background="{DynamicResource PhotonThumbBg}" CornerRadius="3"
+                            DoubleTapped="OnLeftThumbDoubleTapped" Cursor="Hand">
+                      <Image Source="{Binding LeftThumb.Thumbnail}" Stretch="Uniform" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding LeftName}" FontSize="14" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <TextBlock Text="{Binding LeftDate}" FontSize="12" Classes="muted" />
+                      <TextBlock Text="{Binding CategoryLabel}" FontSize="12" Classes="muted" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="0" Classes="cell" IsVisible="{Binding !HasLeft}" Opacity="0.4">
+                  <TextBlock Text="—" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+                </Border>
+
+                <!-- Middle toolbox -->
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,Auto,Auto"
+                      VerticalAlignment="Center" HorizontalAlignment="Center">
+                  <Button Grid.Row="0" Grid.Column="0" Classes="icon" Click="OnCopyLtr" IsEnabled="{Binding CanCopyLtr}" ToolTip.Tip="Copy file left -> right">
+                    <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" />
+                  </Button>
+                  <Button Grid.Row="0" Grid.Column="2" Classes="icon" Click="OnCopyRtl" IsEnabled="{Binding CanCopyRtl}" ToolTip.Tip="Copy file right -> left">
+                    <PathIcon Data="{StaticResource IconArrowLeft}" Width="16" Height="16" />
+                  </Button>
+                  <Button Grid.Row="0" Grid.Column="1" Classes="icon" Click="OnCompareImage" IsEnabled="{Binding CanCompare}" ToolTip.Tip="Compare images side by side">
+                    <PathIcon Data="{StaticResource IconCompareImage}" Width="16" Height="16" />
+                  </Button>
+                  <Button Grid.Row="1" Grid.Column="0" Classes="icon" Click="OnMetaLtr" IsEnabled="{Binding CanMetaLtr}" ToolTip.Tip="Copy metadata only left -> right">
+                    <PathIcon Data="{StaticResource IconTag}" Width="16" Height="16" />
+                  </Button>
+                  <Button Grid.Row="1" Grid.Column="2" Classes="icon" Click="OnMetaRtl" IsEnabled="{Binding CanMetaRtl}" ToolTip.Tip="Copy metadata only right -> left">
+                    <PathIcon Data="{StaticResource IconTag}" Width="16" Height="16" RenderTransform="scaleX(-1)" />
+                  </Button>
+                  <Button Grid.Row="1" Grid.Column="1" Classes="icon" Click="OnCompareMetadata" IsEnabled="{Binding CanCompare}" ToolTip.Tip="Compare metadata">
+                    <PathIcon Data="{StaticResource IconCompareMetadata}" Width="16" Height="16" />
+                  </Button>
+                </Grid>
+
+                <!-- Right cell -->
+                <Border Grid.Column="2" Classes="cell" IsVisible="{Binding HasRight}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Width="84" Height="63" Background="{DynamicResource PhotonThumbBg}" CornerRadius="3"
+                            DoubleTapped="OnRightThumbDoubleTapped" Cursor="Hand">
+                      <Image Source="{Binding RightThumb.Thumbnail}" Stretch="Uniform" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding RightName}" FontSize="14" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <TextBlock Text="{Binding RightDate}" FontSize="12" Classes="muted" />
+                      <TextBlock Text="{Binding CategoryLabel}" FontSize="12" Classes="muted" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="2" Classes="cell" IsVisible="{Binding !HasRight}" Opacity="0.4">
+                  <TextBlock Text="—" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+                </Border>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+
+    <!-- Bottom bar -->
+    <Grid Grid.Row="3" RowDefinitions="Auto,Auto" Margin="0,8,0,0">
+      <TextBlock Text="{Binding CountsText}" HorizontalAlignment="Center" Classes="muted" Margin="0,0,0,6"
+                 TextTrimming="CharacterEllipsis" />
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+        <Button Content="Copy all left -> right" Click="OnCopyAllLtr" />
+        <Button Content="Copy all right -> left" Click="OnCopyAllRtl" />
+        <Button Content="Metadata only left -> right" Click="OnMetaAllLtr" />
+        <Button Content="Metadata only right -> left" Click="OnMetaAllRtl" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

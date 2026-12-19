@@ -1,0 +1,116 @@
+﻿using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Photon.App.Services;
+using Photon.Core.IO;
+using Photon.Core.Metadata;
+using Photon.Core.Settings;
+
+namespace Photon.App.ViewModels;
+
+public sealed partial class PreferencesTabViewModel : TabItemViewModel
+{
+    private readonly List<PreferenceItem> _all;
+
+    [ObservableProperty] private string _search = "";
+    [ObservableProperty] private string? _selectedCategory;
+
+    public PreferencesTabViewModel(AppServices services)
+    {
+        Title = "Preferences";
+        Tooltip = "Preferences";
+        CanClose = true;
+        _all = Build(services);
+        services.SettingsChanged += key =>
+        {
+            if (_all.OfType<BoolPreference>().FirstOrDefault(p => p.SettingKey == key) is not { } pref) return;
+            pref.Show(key == nameof(AppSettings.AutoStartVideos) ? services.Settings.AutoStartVideos : services.Settings.LoopVideos);
+        };
+        Recompute();
+    }
+
+    public ObservableCollection<string> Categories { get; } = [];
+    public ObservableCollection<PreferenceItem> VisibleItems { get; } = [];
+
+    partial void OnSearchChanged(string value) => Recompute();
+
+    partial void OnSelectedCategoryChanged(string? value) => FillItems();
+
+    private static List<PreferenceItem> Build(AppServices services)
+    {
+        var s = services.Settings;
+        void Changed(string key) => services.NotifyChanged(key);
+
+        return
+        [
+            new ChoicePreference("Appearance", "Theme", "Color theme of the whole application.", ["Dark", "Light"], s.Theme,
+                v => { s.Theme = v; Changed(nameof(s.Theme)); }),
+            new NumberPreference("Appearance", "Interface font size", "Base font size of the user interface, in points.", s.UiFontSize, 8, 24, 0.5,
+                v => { s.UiFontSize = v; Changed(nameof(s.UiFontSize)); }),
+
+            new NumberPreference("Thumbnails", "Thumbnail width", "Width of the picture slot in a thumbnail tile, in screen pixels.", s.ThumbnailWidth, 64, 1024, 10,
+                v => { s.ThumbnailWidth = (int)v; Changed(nameof(s.ThumbnailWidth)); }),
+            new NumberPreference("Thumbnails", "Thumbnail height", "Height of the picture slot in a thumbnail tile, in screen pixels.", s.ThumbnailHeight, 48, 1024, 10,
+                v => { s.ThumbnailHeight = (int)v; Changed(nameof(s.ThumbnailHeight)); }),
+            new BoolPreference("Thumbnails", "Preload all thumbnails", "Load the thumbnails of the whole folder in the background, not only the visible ones.", s.PreloadThumbnails,
+                v => { s.PreloadThumbnails = v; Changed(nameof(s.PreloadThumbnails)); }),
+            new NumberPreference("Thumbnails", "Thumbnail cache size", "Memory used to keep decoded thumbnails, in megabytes.", s.ThumbnailCacheMb, 64, 8192, 64,
+                v => { s.ThumbnailCacheMb = (int)v; Changed(nameof(s.ThumbnailCacheMb)); }),
+            new NumberPreference("Thumbnails", "Tooltip delay", "Milliseconds the mouse must rest on a thumbnail before its tooltip shows. Use -1 to turn tooltips off.", s.TooltipDelayMs, -1, 5000, 50,
+                v => { s.TooltipDelayMs = (int)v; Changed(nameof(s.TooltipDelayMs)); }),
+
+            new ChoicePreference("Browsing", "Default sort order", "Sort field for thumbnail views.", Enum.GetNames<SortField>(), s.SortField.ToString(),
+                v => { s.SortField = Enum.Parse<SortField>(v); Changed(nameof(s.SortField)); }),
+            new BoolPreference("Browsing", "Sort ascending", "Ascending (A-Z, oldest first, smallest first) when on.", s.SortAscending,
+                v => { s.SortAscending = v; Changed(nameof(s.SortAscending)); }),
+
+            new BoolPreference("Video", "Auto-start videos", "Start playing a video as soon as it is shown in the preview or in full screen.", s.AutoStartVideos,
+                v => { s.AutoStartVideos = v; Changed(nameof(s.AutoStartVideos)); }, settingKey: nameof(s.AutoStartVideos)),
+            new BoolPreference("Video", "Loop playback", "Play a video again from the start when it ends.", s.LoopVideos,
+                v => { s.LoopVideos = v; Changed(nameof(s.LoopVideos)); }, settingKey: nameof(s.LoopVideos)),
+
+            new TextPreference("Metadata", "ExifTool path", "Full path of the exiftool executable. Leave empty to find it on PATH.", s.ExifToolPath ?? "",
+                v =>
+                {
+                    s.ExifToolPath = string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+                    services.ExifTool.Configure(s.ExifToolPath);
+                    Changed(nameof(s.ExifToolPath));
+                }, keywords: "exif metadata"),
+            new TextPreference("Metadata", "Favorite EXIF tags",
+                "Shown first in the EXIF panel. One per line: Label=Tag1|Tag2 where the first existing tag wins, and Tag1+Tag2 joins values. Example: Date taken=DateTimeOriginal+OffsetTimeOriginal|CreateDate",
+                string.Join('\n', s.ExifFavorites),
+                v =>
+                {
+                    s.ExifFavorites = v.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                    Changed(nameof(s.ExifFavorites));
+                }, multiline: true, defaultValue: () => string.Join('\n', ExifFavorites.Defaults), keywords: "exif tags favorites"),
+
+            new KeymapPreference(services),
+        ];
+    }
+
+    private void Recompute()
+    {
+        var query = Search.Trim();
+        var matching = _all.Where(i => i.Matches(query)).ToList();
+        var categories = matching.Select(i => i.Category).Distinct().ToList();
+        var previous = SelectedCategory;
+
+        Categories.Clear();
+        foreach (var c in categories) Categories.Add(c);
+
+        var selected = previous is not null && categories.Contains(previous) ? previous : categories.FirstOrDefault();
+        SelectedCategory = selected;
+        FillItems();
+    }
+
+    private void FillItems()
+    {
+        var query = Search.Trim();
+        VisibleItems.Clear();
+        foreach (var i in _all.Where(i => i.Category == SelectedCategory && i.Matches(query)))
+        {
+            (i as KeymapPreference)?.ApplyFilter(query);
+            VisibleItems.Add(i);
+        }
+    }
+}

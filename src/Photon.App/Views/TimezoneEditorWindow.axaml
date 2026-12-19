@@ -1,0 +1,123 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Photon.App.ViewModels"
+        x:Class="Photon.App.Views.TimezoneEditorWindow"
+        x:DataType="vm:TimezoneEditorViewModel"
+        Icon="avares://Photon/Assets/icon.png"
+        Title="Time zone editor"
+        Width="1180" Height="820" MinWidth="700" MinHeight="450"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Border.badge">
+      <Setter Property="Background" Value="#C0000000" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="StackPanel.gap">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Grid.tile:pointerover StackPanel.gap">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="StackPanel.gap:pointerover">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+    <TextBlock Text="Photos are grouped by time zone. Use the small buttons between photos to start a new time zone or to move the rest of a block into the next one."
+               Classes="muted" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+    <Panel Grid.Row="1">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Blocks}" Margin="0,0,10,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TzBlockViewModel">
+              <StackPanel Margin="0,0,0,12">
+                <Border Background="{DynamicResource PhotonPanelHeaderBg}" CornerRadius="6" Padding="10,6" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                    <PathIcon Data="{StaticResource IconClock}" Width="16" Height="16" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Option, Mode=TwoWay}"
+                              MinWidth="190" Margin="10,0" ToolTip.Tip="Time zone of the photos in this block">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TzOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Column="2" Text="{Binding CountText}" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Column="3" Classes="icon" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}"
+                            ToolTip.Tip="Remove this time zone block (its photos join the previous block)">
+                      <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" />
+                    </Button>
+                  </Grid>
+                </Border>
+                <ItemsRepeater ItemsSource="{Binding Items}" ElementPrepared="OnTilePrepared" ElementClearing="OnTileClearing">
+                  <ItemsRepeater.Layout>
+                    <UniformGridLayout MinItemWidth="156" MinItemHeight="142" MinColumnSpacing="0" MinRowSpacing="4" />
+                  </ItemsRepeater.Layout>
+                  <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TzItemViewModel">
+                      <Grid Classes="tile" ColumnDefinitions="24,*" Background="Transparent">
+                        <StackPanel Classes="gap" IsVisible="{Binding ShowGap}" VerticalAlignment="Center" Spacing="6"
+                                    HorizontalAlignment="Center" Background="Transparent">
+                          <Button Classes="icon" Padding="2" Click="OnMoveNext" IsVisible="{Binding CanMoveNext}"
+                                  ToolTip.Tip="Move this photo and the rest of this block to the next block">
+                            <PathIcon Data="{StaticResource IconMoveNext}" Width="12" Height="12" />
+                          </Button>
+                          <Button Classes="icon" Padding="2" Click="OnSplit" ToolTip.Tip="Start a new time zone here">
+                            <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" />
+                          </Button>
+                        </StackPanel>
+                        <Border Grid.Column="1" Background="{DynamicResource PhotonThumbBg}" CornerRadius="4" Padding="4" Margin="0,0,4,0">
+                          <Grid RowDefinitions="Auto,Auto,Auto">
+                            <Border Height="92" CornerRadius="3" ClipToBounds="True">
+                              <Image Source="{Binding Thumb.Thumbnail}" Stretch="Uniform" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3" Spacing="3">
+                              <Border Classes="badge" IsVisible="{Binding ShowMissingClock}" ToolTip.Tip="{Binding ClockTooltip}">
+                                <Panel Width="12" Height="12">
+                                  <PathIcon Data="{StaticResource IconClock}" Width="12" Height="12" Foreground="#E6EDF3" />
+                                  <Border Width="16" Height="2" Background="#F85149" RenderTransform="rotate(-45deg)" />
+                                </Panel>
+                              </Border>
+                              <Border Classes="badge" IsVisible="{Binding ShowAdd}" ToolTip.Tip="No time zone is stored yet. The block's time zone will be added.">
+                                <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" Foreground="#3FB950" />
+                              </Border>
+                              <Border Classes="badge" IsVisible="{Binding ShowSame}" ToolTip.Tip="The block's time zone matches the one stored in the metadata.">
+                                <PathIcon Data="{StaticResource IconCheck}" Width="12" Height="12" Foreground="#3FB950" />
+                              </Border>
+                              <Border Classes="badge" IsVisible="{Binding ShowDifferent}"
+                                      ToolTip.Tip="The current block is different from the time zone stored in the metadata.">
+                                <PathIcon Data="{StaticResource IconWarning}" Width="12" Height="12" Foreground="#E3B341" />
+                              </Border>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="2" Text="{Binding TimeText}" FontSize="10" Classes="muted" TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </Border>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock Text="{Binding Summary}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding IsLoading}" />
+    </Panel>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*" Margin="0,10,0,0">
+      <TextBlock Text="{Binding Summary}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !IsLoading}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+        <Button Classes="accent" Content="Save" Click="OnSave" IsEnabled="{Binding CanSave}" MinWidth="90" />
+        <Button Content="Cancel" Click="OnCancel" IsEnabled="{Binding !IsSaving}" MinWidth="90" />
+      </StackPanel>
+      <ProgressBar Grid.Column="2" Width="160" Minimum="0" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsSaving}"
+                   VerticalAlignment="Center" HorizontalAlignment="Right" />
+    </Grid>
+  </Grid>
+</Window>

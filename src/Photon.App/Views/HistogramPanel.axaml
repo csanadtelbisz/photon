@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             xmlns:ctl="using:Photon.App.Controls"
+             x:Class="Photon.App.Views.HistogramPanel"
+             x:DataType="vm:HistogramPanelViewModel">
+  <Panel Margin="10">
+    <ctl:HistogramControl Histogram="{Binding Model.Histogram}" MinHeight="120" MaxHeight="260" />
+    <TextBlock Text="{Binding Model.Message}" Classes="muted" TextWrapping="Wrap"
+               IsVisible="{Binding Model.Message, Converter={x:Static ObjectConverters.IsNotNull}}"
+               HorizontalAlignment="Center" VerticalAlignment="Center" />
+  </Panel>
+</UserControl>

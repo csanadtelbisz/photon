@@ -1,0 +1,72 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             x:Class="Photon.App.Controls.TabHost"
+             x:DataType="vm:TabSet">
+  <UserControl.Styles>
+    <Style Selector="Border.tab">
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.tab:pointerover">
+      <Setter Property="Background" Value="{DynamicResource PhotonHover}" />
+    </Style>
+    <Style Selector="Border.tab.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource PhotonAccent}" />
+    </Style>
+    <Style Selector="Border.tab TextBlock.title">
+      <Setter Property="Foreground" Value="{DynamicResource PhotonTextMuted}" />
+    </Style>
+    <Style Selector="Border.tab.selected TextBlock.title">
+      <Setter Property="Foreground" Value="{DynamicResource PhotonText}" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{DynamicResource PhotonPanelHeaderBg}" CornerRadius="7,7,0,0"
+            BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="0,0,0,1">
+      <DockPanel>
+      <ContentControl x:Name="HeaderHost" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,4,0" />
+      <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TabItemViewModel">
+              <Border Classes="tab" Classes.selected="{Binding IsSelected}"
+                      ToolTip.Tip="{Binding Tooltip}"
+                      PointerPressed="OnHeaderPressed">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="title" Text="{Binding Title}" VerticalAlignment="Center" MaxWidth="220"
+                             TextTrimming="CharacterEllipsis" />
+                  <Button Classes="icon" Padding="3" IsVisible="{Binding CanClose}" Click="OnCloseClicked">
+                    <PathIcon Data="{StaticResource IconClose}" Width="9" Height="9" />
+                  </Button>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <ItemsControl ItemsSource="{Binding Items}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <Panel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:TabItemViewModel">
+          <ContentControl Content="{Binding}" IsVisible="{Binding IsSelected}"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </DockPanel>
+</UserControl>

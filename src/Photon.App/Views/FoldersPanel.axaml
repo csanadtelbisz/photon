@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             xmlns:ctl="using:Photon.App.Controls"
+             x:Class="Photon.App.Views.FoldersPanel"
+             x:DataType="vm:FoldersPanelViewModel">
+  <TreeView x:Name="Tree" ItemsSource="{Binding Tree.Roots}" SelectedItem="{Binding Tree.Selected, Mode=TwoWay}"
+            ctl:HotkeyContext.Name="folders" Margin="4" Background="Transparent">
+    <TreeView.Styles>
+      <Style Selector="TreeViewItem" x:DataType="vm:FolderNodeViewModel">
+        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+        <Setter Property="MinHeight" Value="26" />
+      </Style>
+    </TreeView.Styles>
+    <TreeView.ItemTemplate>
+      <TreeDataTemplate x:DataType="vm:FolderNodeViewModel" ItemsSource="{Binding Children}">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <PathIcon Classes="small" Data="{StaticResource IconDrive}" IsVisible="{Binding IsDrive}"
+                    Foreground="{DynamicResource PhotonTextMuted}" />
+          <PathIcon Classes="small" Data="{StaticResource IconFolder}" IsVisible="{Binding !IsDrive}"
+                    Foreground="#D9A441" />
+          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+        </StackPanel>
+      </TreeDataTemplate>
+    </TreeView.ItemTemplate>
+  </TreeView>
+</UserControl>

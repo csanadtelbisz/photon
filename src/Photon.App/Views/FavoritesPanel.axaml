@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             xmlns:ctl="using:Photon.App.Controls"
+             x:Class="Photon.App.Views.FavoritesPanel"
+             x:DataType="vm:FavoritesPanelViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="4" Spacing="2">
+      <TextBlock Text="FAVORITES" Classes="muted" FontSize="11" FontWeight="SemiBold" Margin="8,6,0,2" />
+      <ctl:FolderListView Items="{Binding Favorites}" SelectedItem="{Binding SelectedFavorite, Mode=TwoWay}" />
+      <TextBlock Text="Use the heart in the toolbar or the right-click menu to add favorites."
+                 Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="8,0,8,4"
+                 IsVisible="{Binding IsFavoritesEmpty}" />
+      <TextBlock Text="RECENT" Classes="muted" FontSize="11" FontWeight="SemiBold" Margin="8,10,0,2" />
+      <ctl:FolderListView Items="{Binding Recent}" SelectedItem="{Binding SelectedRecent, Mode=TwoWay}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

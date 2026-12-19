@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             xmlns:ctl="using:Photon.App.Controls"
+             x:Class="Photon.App.Controls.ThumbnailView"
+             x:DataType="vm:ThumbnailListViewModel"
+             Focusable="True" FocusAdorner="{x:Null}" Background="Transparent">
+  <Panel>
+    <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <ItemsRepeater x:Name="Repeater" Margin="6">
+        <ItemsRepeater.ItemTemplate>
+          <DataTemplate x:DataType="vm:ThumbnailItemViewModel">
+            <ctl:ThumbnailTile />
+          </DataTemplate>
+        </ItemsRepeater.ItemTemplate>
+      </ItemsRepeater>
+    </ScrollViewer>
+    <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+               Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="20" />
+    <Popup x:Name="TipPopup" Placement="Pointer" VerticalOffset="22" HorizontalOffset="8" IsLightDismissEnabled="False">
+      <Border Background="{DynamicResource PhotonPanelBg}" BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="1"
+              CornerRadius="6" Padding="10,7" IsHitTestVisible="False">
+        <TextBlock x:Name="TipText" Foreground="{DynamicResource PhotonText}" />
+      </Border>
+    </Popup>
+  </Panel>
+</UserControl>

@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Photon.App.ViewModels"
+        xmlns:ctl="using:Photon.App.Controls"
+        x:Class="Photon.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Photon" Icon="avares://Photon/Assets/icon.png" MinWidth="900" MinHeight="560" WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="14,5" BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="0,1,0,0"
+            Background="{DynamicResource PhotonPanelHeaderBg}">
+      <Grid ColumnDefinitions="*,Auto,*">
+        <TextBlock Text="{Binding ActiveTab.CurrentText}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding ActiveTab.DirectoryText}" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding ActiveTab.SelectionText}" HorizontalAlignment="Right" />
+      </Grid>
+    </Border>
+
+    <Grid x:Name="Body" Margin="6,2,6,6" ColumnDefinitions="340,6,*">
+      <Grid Grid.Column="0" RowDefinitions="340,6,*">
+        <Border Classes="island">
+          <ctl:TabHost DataContext="{Binding TopGroup}" />
+        </Border>
+        <GridSplitter Grid.Row="1" Classes="gap" ResizeDirection="Rows" HorizontalAlignment="Stretch" />
+        <Border Grid.Row="2" Classes="island">
+          <ctl:TabHost DataContext="{Binding BottomGroup}" />
+        </Border>
+      </Grid>
+      <GridSplitter Grid.Column="1" Classes="gap" ResizeDirection="Columns" VerticalAlignment="Stretch" />
+      <Border Grid.Column="2" Classes="island">
+        <ctl:TabHost x:Name="MainTabs" DataContext="{Binding Tabs}">
+          <ctl:TabHost.HeaderContent>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="icon" ToolTip.Tip="Tools">
+                <PathIcon Data="{StaticResource IconTools}" Width="15" Height="15" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnToolsMenuOpening">
+                    <MenuItem Header="_Batch rename..." Click="OnBatchRename" />
+                    <MenuItem Header="_Synchronization..." Click="OnSynchronization" />
+                    <MenuItem Header="_Time zone editor..." Click="OnTimezoneEditor" />
+                    <Separator />
+                    <MenuItem x:Name="PanelsMenu" Header="_Panels" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Button Classes="icon" ToolTip.Tip="Preferences" Click="OnPreferences">
+                <PathIcon Data="{StaticResource IconSettings}" Width="15" Height="15" />
+              </Button>
+            </StackPanel>
+          </ctl:TabHost.HeaderContent>
+        </ctl:TabHost>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

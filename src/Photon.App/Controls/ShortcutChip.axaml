@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             x:Class="Photon.App.Controls.ShortcutChip"
+             x:DataType="vm:ShortcutCard"
+             Focusable="True" FocusAdorner="{x:Null}" Cursor="Hand">
+  <UserControl.Styles>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="{DynamicResource PhotonThumbBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PhotonBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="0,0,6,4" />
+    </Style>
+    <Style Selector="Border.chip:pointerover">
+      <Setter Property="Background" Value="{DynamicResource PhotonHover}" />
+    </Style>
+    <Style Selector="Border.chip.editing">
+      <Setter Property="BorderBrush" Value="{DynamicResource PhotonAccent}" />
+      <Setter Property="Background" Value="{DynamicResource PhotonSelected}" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.ContextMenu>
+    <ContextMenu>
+      <MenuItem Header="Remove shortcut" Command="{Binding RemoveCommand}" />
+    </ContextMenu>
+  </UserControl.ContextMenu>
+  <Border Classes="chip" Classes.editing="{Binding IsEditing}">
+    <TextBlock Text="{Binding Display}" FontSize="12" />
+  </Border>
+</UserControl>

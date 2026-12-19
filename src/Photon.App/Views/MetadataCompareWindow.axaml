@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Photon.App.ViewModels"
+        x:Class="Photon.App.Views.MetadataCompareWindow"
+        x:DataType="vm:MetadataCompareViewModel"
+        Icon="avares://Photon/Assets/icon.png"
+        Title="Compare metadata"
+        Width="1100" Height="700" MinWidth="700" MinHeight="400"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid Margin="12" RowDefinitions="Auto,Auto,*,Auto">
+    <Grid ColumnDefinitions="*,200,*" Margin="0,0,0,6">
+      <TextBlock Text="{Binding LeftName}" FontWeight="SemiBold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <TextBlock Grid.Column="1" Text="Tag" Classes="muted" HorizontalAlignment="Center" />
+      <TextBlock Grid.Column="2" Text="{Binding RightName}" FontWeight="SemiBold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </Grid>
+    <Border Grid.Row="1" Height="1" Background="{DynamicResource PhotonBorder}" Margin="0,0,0,4" />
+
+    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:MetadataDiffRow">
+            <Border Padding="6,5" BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,200,*">
+                <SelectableTextBlock Text="{Binding LeftText}" TextWrapping="Wrap" Margin="0,0,10,0"
+                                     Classes.muted="{Binding LeftMissing}" />
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Group}" Classes="muted" FontSize="11" TextAlignment="Center" />
+                </StackPanel>
+                <SelectableTextBlock Grid.Column="2" Text="{Binding RightText}" TextWrapping="Wrap" Margin="10,0,0,0"
+                                     Classes.muted="{Binding RightMissing}" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <TextBlock Grid.Row="3" Text="{Binding Status}" Classes="muted" Margin="0,8,0,0" />
+  </Grid>
+</Window>

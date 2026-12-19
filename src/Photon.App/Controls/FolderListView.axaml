@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             xmlns:ctl="using:Photon.App.Controls"
+             x:Class="Photon.App.Controls.FolderListView">
+  <ListBox x:Name="List" Background="Transparent" SelectionMode="Single"
+           ScrollViewer.VerticalScrollBarVisibility="Disabled"
+           ctl:HotkeyContext.Name="favorites">
+    <ListBox.ItemTemplate>
+      <DataTemplate x:DataType="vm:FolderRow">
+        <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding Path}">
+          <PathIcon Classes="small" Data="{StaticResource IconFolder}" Foreground="#D9A441" />
+          <StackPanel>
+            <TextBlock Text="{Binding Name}" />
+            <TextBlock Text="{Binding Location}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </StackPanel>
+      </DataTemplate>
+    </ListBox.ItemTemplate>
+  </ListBox>
+</UserControl>

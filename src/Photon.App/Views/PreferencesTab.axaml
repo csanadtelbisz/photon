@@ -1,0 +1,85 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             xmlns:ctl="using:Photon.App.Controls"
+             x:Class="Photon.App.Views.PreferencesTab"
+             x:DataType="vm:PreferencesTabViewModel">
+  <DockPanel>
+    <TextBox DockPanel.Dock="Top" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="Search settings..." Margin="12,10" />
+    <Grid ColumnDefinitions="220,*">
+      <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+               Background="Transparent" Margin="8,0,4,8" />
+      <ScrollViewer Grid.Column="1">
+        <ItemsControl ItemsSource="{Binding VisibleItems}" Margin="16,4,24,16">
+          <ItemsControl.DataTemplates>
+            <DataTemplate x:DataType="vm:BoolPreference">
+              <StackPanel Spacing="3" Margin="0,0,0,18">
+                <CheckBox Content="{Binding Title}" IsChecked="{Binding Value, Mode=TwoWay}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" Margin="28,0,0,0" />
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:DataType="vm:NumberPreference">
+              <StackPanel Spacing="4" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                <NumericUpDown Value="{Binding Value, Mode=TwoWay}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"
+                               Increment="{Binding Increment}" FormatString="0.#" Width="160" HorizontalAlignment="Left" />
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:DataType="vm:ChoicePreference">
+              <StackPanel Spacing="4" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value, Mode=TwoWay}" Width="200" />
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:DataType="vm:TextPreference">
+              <StackPanel Spacing="4" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                <TextBox Text="{Binding Value, Mode=TwoWay}" AcceptsReturn="{Binding IsMultiline}" MinHeight="{Binding IsMultiline, Converter={x:Static ctl:PreferenceConverters.MultilineHeight}}" />
+                <Button Content="Reset to defaults" Command="{Binding ResetCommand}" IsVisible="{Binding HasReset}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:DataType="vm:KeymapPreference">
+              <StackPanel Spacing="4" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                <Button Content="Reset all shortcuts" Command="{Binding ResetCommand}" HorizontalAlignment="Left" Margin="0,4" />
+                <ItemsControl ItemsSource="{Binding VisibleRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ActionRow">
+                      <Grid ColumnDefinitions="230,110,*" Margin="0,3" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding ContextText}" Classes="muted" VerticalAlignment="Center" FontSize="11"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ContextText}" />
+                        <DockPanel Grid.Column="2">
+                          <Button DockPanel.Dock="Right" Classes="icon" Command="{Binding AddCommand}" ToolTip.Tip="Add a shortcut"
+                                  VerticalAlignment="Top" Padding="6,2">
+                            <TextBlock Text="+" />
+                          </Button>
+                          <ItemsControl ItemsSource="{Binding Shortcuts}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ShortcutCard">
+                                <ctl:ShortcutChip />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </DockPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.DataTemplates>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

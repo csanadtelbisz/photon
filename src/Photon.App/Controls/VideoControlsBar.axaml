@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Photon.App.ViewModels"
+             x:Class="Photon.App.Controls.VideoControlsBar"
+             x:DataType="vm:VideoPlayerViewModel">
+  <UserControl.Resources>
+    <GridLength x:Key="SliderPreContentMargin">*</GridLength>
+    <GridLength x:Key="SliderPostContentMargin">*</GridLength>
+    <x:Double x:Key="SliderHorizontalHeight">16</x:Double>
+    <x:Double x:Key="SliderHorizontalThumbWidth">10</x:Double>
+    <x:Double x:Key="SliderHorizontalThumbHeight">10</x:Double>
+    <CornerRadius x:Key="SliderThumbCornerRadius">5</CornerRadius>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Slider.video">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.vid, ToggleButton.vid">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinWidth" Value="26" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+  <Border Padding="14,10">
+    <Grid RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Text="{Binding PositionText}" FontSize="11" VerticalAlignment="Center" MinWidth="32" />
+        <Slider x:Name="SeekBar" Grid.Column="1" Classes="video" Minimum="0" Maximum="{Binding Duration}"
+                Value="{Binding Position, Mode=TwoWay}" Margin="6,0" />
+        <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11" VerticalAlignment="Center" MinWidth="32"
+                   TextAlignment="Right" Classes="muted" />
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" Margin="0,4,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+          <ToggleButton Classes="icon vid" IsChecked="{Binding AutoStart, Mode=TwoWay}" ToolTip.Tip="Auto-start videos">
+            <PathIcon Data="{StaticResource IconAutoPlay}" Width="13" Height="13" />
+          </ToggleButton>
+          <ToggleButton Classes="icon vid" IsChecked="{Binding Loop, Mode=TwoWay}" ToolTip.Tip="Loop playback">
+            <PathIcon Data="{StaticResource IconRepeat}" Width="13" Height="13" />
+          </ToggleButton>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+          <Button Classes="icon vid" Command="{Binding JumpToStartCommand}" ToolTip.Tip="Jump to start">
+            <PathIcon Data="{StaticResource IconFirstPage}" Width="13" Height="13" />
+          </Button>
+          <Button Classes="icon vid" Command="{Binding StepBackCommand}" ToolTip.Tip="Previous frame (,)">
+            <PathIcon Data="{StaticResource IconStepBack}" Width="13" Height="13" />
+          </Button>
+          <Button Classes="icon vid" Command="{Binding TogglePlayCommand}" ToolTip.Tip="Play / pause (Space)">
+            <Panel>
+              <PathIcon Data="{StaticResource IconPlay}" Width="15" Height="15" IsVisible="{Binding !IsPlaying}" />
+              <PathIcon Data="{StaticResource IconPause}" Width="15" Height="15" IsVisible="{Binding IsPlaying}" />
+            </Panel>
+          </Button>
+          <Button Classes="icon vid" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next frame (.)">
+            <PathIcon Data="{StaticResource IconStepForward}" Width="13" Height="13" />
+          </Button>
+          <Button Classes="icon vid" Command="{Binding JumpToEndCommand}" ToolTip.Tip="Jump to end">
+            <PathIcon Data="{StaticResource IconLastPage}" Width="13" Height="13" />
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button Classes="icon vid" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
+            <Panel>
+              <PathIcon Data="{StaticResource IconVolume}" Width="14" Height="14" IsVisible="{Binding !IsMuted}" />
+              <PathIcon Data="{StaticResource IconMute}" Width="14" Height="14" IsVisible="{Binding IsMuted}" />
+            </Panel>
+          </Button>
+          <Slider Classes="video" Width="40" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>
