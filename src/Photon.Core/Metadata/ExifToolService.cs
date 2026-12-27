@@ -42,6 +42,34 @@ public sealed class ExifToolService : IDisposable
             .ToList();
     }
 
+    public async Task<Dictionary<string, (double Latitude, double Longitude)>> ReadGpsPositionsAsync(
+        IReadOnlyList<string> files, CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, (double Latitude, double Longitude)>(IO.PathKey.Comparer);
+        if (files.Count == 0) return result;
+        var args = new List<string>
+        {
+            "-j", "-G1", "-a", "-fast", "-GPSPosition", "-GPSLatitude", "-GPSLongitude",
+            "-GPSLatitudeRef", "-GPSLongitudeRef", "-charset", "filename=utf8",
+        };
+        args.AddRange(files);
+        using var doc = JsonDocument.Parse(await ExecuteAsync(args, ct));
+        foreach (var obj in doc.RootElement.EnumerateArray())
+        {
+            if (!obj.TryGetProperty("SourceFile", out var src)) continue;
+            var tags = obj.EnumerateObject().Where(p => p.Name != "SourceFile").Select(p =>
+            {
+                var separator = p.Name.IndexOf(':');
+                return new ExifTag(separator < 0 ? "Other" : p.Name[..separator],
+                    separator < 0 ? p.Name : p.Name[(separator + 1)..], FormatValue(p.Value));
+            }).ToList();
+            if (MetadataValueFormatter.TryGetPosition(tags, out var latitude, out var longitude))
+                result[IO.PathKey.Normalize(src.GetString() ?? "")] = (latitude, longitude);
+        }
+
+        return result;
+    }
+
     public async Task CopyMetadataAsync(string source, string destination, CancellationToken ct = default)
     {
         var output = await ExecuteAsync(
@@ -90,14 +118,27 @@ public sealed class ExifToolService : IDisposable
             throw new IOException($"ExifTool could not write the time zone to {Path.GetFileName(file)}.");
     }
 
-    public async Task<Dictionary<string, DateTime>> ReadDatesAsync(IReadOnlyList<string> files, CancellationToken ct = default)
+    public async Task WriteMetadataChangesAsync(string file, IReadOnlyList<MetadataTagChange> changes, CancellationToken ct = default)
+    {
+        if (changes.Count == 0) return;
+        var args = new List<string> { "-charset", "filename=utf8", "-overwrite_original", "-P", "-m" };
+        args.AddRange(changes.Select(c => $"-{c.Group}:{c.Name}={c.NewValue}"));
+        args.Add(file);
+        var output = await ExecuteAsync(args, ct);
+        if (!output.Contains("1 image files updated", StringComparison.OrdinalIgnoreCase))
+            throw new IOException($"ExifTool could not update metadata for {Path.GetFileName(file)}.");
+    }
+
+    /// <summary>The capture time of every file in UTC, picked in the same tag order as <see cref="FastDateReader"/>.</summary>
+    public async Task<Dictionary<string, DateTime>> ReadSortDatesAsync(IReadOnlyList<string> files, CancellationToken ct = default)
     {
         var result = new Dictionary<string, DateTime>(IO.PathKey.Comparer);
         if (files.Count == 0) return result;
 
         var args = new List<string>
         {
-            "-j", "-fast", "-d", "%Y-%m-%dT%H:%M:%S", "-DateTimeOriginal", "-CreateDate", "-charset", "filename=utf8",
+            "-j", "-G1", "-a", "-fast", "-DateTimeOriginal", "-OffsetTimeOriginal", "-CreationDate", "-CreateDate",
+            "-OffsetTimeDigitized", "-DateTimeCreated", "-SubSecDateTimeOriginal", "-charset", "filename=utf8",
         };
         args.AddRange(files);
 
@@ -105,9 +146,12 @@ public sealed class ExifToolService : IDisposable
         foreach (var obj in doc.RootElement.EnumerateArray())
         {
             if (!obj.TryGetProperty("SourceFile", out var src)) continue;
-            var text = Str(obj, "DateTimeOriginal") ?? Str(obj, "CreateDate");
-            if (text is not null && DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-                result[IO.PathKey.Normalize(src.GetString() ?? "")] = dt;
+            var tags = obj.EnumerateObject()
+                .Where(p => p.Name != "SourceFile")
+                .GroupBy(p => p.Name)
+                .ToDictionary(g => g.Key, g => FormatValue(g.First().Value));
+            if (ExifTime.PickSortDate(ExifTime.BuildSortTags(tags)) is { } date)
+                result[IO.PathKey.Normalize(src.GetString() ?? "")] = date;
         }
 
         return result;

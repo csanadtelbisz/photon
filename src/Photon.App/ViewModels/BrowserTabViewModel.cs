@@ -11,6 +11,7 @@ public static class SortLabels
         SortField.Name => "File name",
         SortField.DateTaken => "Date taken",
         SortField.Modified => "Last modified",
+        SortField.Custom => "Custom",
         _ => "Size",
     };
 }
@@ -71,7 +72,7 @@ public sealed partial class BrowserTabViewModel : TabItemViewModel, ICurrentFile
 
     public event EventHandler? Navigated;
 
-    public async Task NavigateAsync(string path)
+    public async Task NavigateAsync(string path, bool startBackgroundWork = true)
     {
         path = PathKey.Normalize(path);
         Path = path;
@@ -80,8 +81,8 @@ public sealed partial class BrowserTabViewModel : TabItemViewModel, ICurrentFile
         Tooltip = path;
         IsFavorite = _services.Favorites.IsFavorite(path);
         _services.Favorites.AddRecent(path);
+        await List.LoadAsync(path, startBackgroundWork: startBackgroundWork);
         Navigated?.Invoke(this, EventArgs.Empty);
-        await List.LoadAsync(path);
     }
 
     public async Task CommitPathTextAsync()

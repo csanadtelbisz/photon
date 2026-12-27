@@ -23,7 +23,12 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
         services.SettingsChanged += key =>
         {
             if (_all.OfType<BoolPreference>().FirstOrDefault(p => p.SettingKey == key) is not { } pref) return;
-            pref.Show(key == nameof(AppSettings.AutoStartVideos) ? services.Settings.AutoStartVideos : services.Settings.LoopVideos);
+            pref.Show(key switch
+            {
+                nameof(AppSettings.AutoStartVideos) => services.Settings.AutoStartVideos,
+                nameof(AppSettings.DualMonitorMode) => services.Settings.DualMonitorMode,
+                _ => services.Settings.LoopVideos,
+            });
         };
         Recompute();
     }
@@ -44,12 +49,18 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
         [
             new ChoicePreference("Appearance", "Theme", "Color theme of the whole application.", ["Dark", "Light"], s.Theme,
                 v => { s.Theme = v; Changed(nameof(s.Theme)); }),
+            new BoolPreference("Appearance", "Dual monitor mode", "Keep the full screen viewer visible on another monitor. Toggle with Ctrl+Shift+D.", s.DualMonitorMode,
+                v => { s.DualMonitorMode = v; Changed(nameof(s.DualMonitorMode)); }, settingKey: nameof(s.DualMonitorMode)),
+            new ChoicePreference("Appearance", "Map provider", "Map tile provider used by the map tab.", ["OpenFreeMap", "OpenStreetMap", "OpenTopoMap", "Mapy.com"], s.MapProvider,
+                v => { s.MapProvider = v; Changed(nameof(s.MapProvider)); }),
+            new TextPreference("Appearance", "Mapy.com API key", "API key for Mapy.com map tiles.", s.MapyApiKey,
+                v => { s.MapyApiKey = v.Trim(); Changed(nameof(s.MapyApiKey)); }, keywords: "map mapy tiles"),
             new NumberPreference("Appearance", "Interface font size", "Base font size of the user interface, in points.", s.UiFontSize, 8, 24, 0.5,
                 v => { s.UiFontSize = v; Changed(nameof(s.UiFontSize)); }),
 
-            new NumberPreference("Thumbnails", "Thumbnail width", "Width of the picture slot in a thumbnail tile, in screen pixels.", s.ThumbnailWidth, 64, 1024, 10,
+            new NumberPreference("Thumbnails", "Thumbnail width", "Width of the picture slot in a thumbnail tile, in display-independent points.", s.ThumbnailWidth, 64, 1024, 10,
                 v => { s.ThumbnailWidth = (int)v; Changed(nameof(s.ThumbnailWidth)); }),
-            new NumberPreference("Thumbnails", "Thumbnail height", "Height of the picture slot in a thumbnail tile, in screen pixels.", s.ThumbnailHeight, 48, 1024, 10,
+            new NumberPreference("Thumbnails", "Thumbnail height", "Height of the picture slot in a thumbnail tile, in display-independent points.", s.ThumbnailHeight, 48, 1024, 10,
                 v => { s.ThumbnailHeight = (int)v; Changed(nameof(s.ThumbnailHeight)); }),
             new BoolPreference("Thumbnails", "Preload all thumbnails", "Load the thumbnails of the whole folder in the background, not only the visible ones.", s.PreloadThumbnails,
                 v => { s.PreloadThumbnails = v; Changed(nameof(s.PreloadThumbnails)); }),
@@ -62,6 +73,8 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
                 v => { s.SortField = Enum.Parse<SortField>(v); Changed(nameof(s.SortField)); }),
             new BoolPreference("Browsing", "Sort ascending", "Ascending (A-Z, oldest first, smallest first) when on.", s.SortAscending,
                 v => { s.SortAscending = v; Changed(nameof(s.SortAscending)); }),
+            new TextPreference("Browsing", "Metadata file", "Filename used to store the custom thumbnail order and photo tags in each directory.", s.CustomSortFileName,
+                v => { s.CustomSortFileName = Path.GetFileName(v.Trim()); Changed(nameof(s.CustomSortFileName)); }, keywords: "custom order sort tag ini"),
 
             new BoolPreference("Video", "Auto-start videos", "Start playing a video as soon as it is shown in the preview or in full screen.", s.AutoStartVideos,
                 v => { s.AutoStartVideos = v; Changed(nameof(s.AutoStartVideos)); }, settingKey: nameof(s.AutoStartVideos)),
@@ -75,6 +88,11 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
                     services.ExifTool.Configure(s.ExifToolPath);
                     Changed(nameof(s.ExifToolPath));
                 }, keywords: "exif metadata"),
+            new TextPreference("Metadata", "Timestamp format", "C# date and time template used to display metadata timestamps.", s.MetadataTimestampFormat,
+                v => { s.MetadataTimestampFormat = v; Changed(nameof(s.MetadataTimestampFormat)); },
+                defaultValue: () => "yyyy-MM-dd HH:mm:ss zzz", keywords: "date time timestamp", helpUrl: "https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings"),
+            new ChoicePreference("Metadata", "GPS format", "Display format for GPS coordinates in metadata.", MetadataValueFormatter.GpsFormats, s.MetadataGpsFormat,
+                v => { s.MetadataGpsFormat = v; Changed(nameof(s.MetadataGpsFormat)); }),
             new TextPreference("Metadata", "Favorite EXIF tags",
                 "Shown first in the EXIF panel. One per line: Label=Tag1|Tag2 where the first existing tag wins, and Tag1+Tag2 joins values. Example: Date taken=DateTimeOriginal+OffsetTimeOriginal|CreateDate",
                 string.Join('\n', s.ExifFavorites),

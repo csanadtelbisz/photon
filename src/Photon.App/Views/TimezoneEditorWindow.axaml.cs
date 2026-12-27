@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Photon.App.Services;
 using Photon.App.ViewModels;
 using Photon.Core.IO;
@@ -12,6 +13,7 @@ public partial class TimezoneEditorWindow : Window
     private readonly AppServices? _services;
     private readonly TimezoneEditorViewModel? _vm;
     private bool _saved;
+    public event Action<FileEntry>? OpenFileRequested;
 
     public TimezoneEditorWindow()
     {
@@ -67,18 +69,51 @@ public partial class TimezoneEditorWindow : Window
         if ((sender as Control)?.DataContext is TzItemViewModel item) _vm?.MoveToNext(item);
     }
 
+    private void OnMoveFirstBlockNext(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is TzItemViewModel item) _vm?.MoveFirstBlockToNext(item);
+    }
+
+    private void OnToggleDateAdjust(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && (sender as Control)?.DataContext is TzItemViewModel item)
+        {
+            item.AdjustDates = !item.AdjustDates;
+            e.Handled = true;
+        }
+    }
+
+    private void OnTilePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount == 2
+            && (e.Source as Avalonia.Visual)?.FindAncestorOfType<Button>(true) is null
+            && (sender as Control)?.DataContext is TzItemViewModel item)
+        {
+            OpenFileRequested?.Invoke(item.Thumb.Entry);
+        }
+    }
+
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
     private async void OnSave(object? sender, RoutedEventArgs e)
     {
         if (_vm is null || _services is null || !_vm.CanSave) return;
 
-        var count = _vm.ChangedCount;
-        var message = $"{count} file(s) will be modified: the time zone offset is written into their metadata. Files without a change are left alone.";
-        if (!await _services.Dialogs.ConfirmAsync("Save time zones", message)) return;
+        IReadOnlyList<TzSaveItemViewModel> items;
+        try
+        {
+            items = await _vm.PrepareSaveAsync();
+        }
+        catch (Exception ex)
+        {
+            await _services.Dialogs.ShowErrorAsync("Time zone editor", ex.Message);
+            return;
+        }
 
-        var failures = await _vm.SaveAsync();
-        _saved = failures.Count < count;
+        if (items.Count == 0 || !await new TimezoneSaveWindow(items).ShowAsync(this)) return;
+
+        var failures = await _vm.SaveAsync(items);
+        _saved = failures.Count < items.Count;
         if (failures.Count > 0)
         {
             var detail = string.Join("\n", failures.Take(10));

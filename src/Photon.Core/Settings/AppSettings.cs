@@ -20,6 +20,7 @@ public sealed class AppSettings
     public int ActiveTab { get; set; }
     public SortField SortField { get; set; } = SortField.Name;
     public bool SortAscending { get; set; } = true;
+    public string CustomSortFileName { get; set; } = ".photon.ini";
     public double LeftPanelWidth { get; set; } = 340;
     public double LeftTopHeight { get; set; } = 340;
     public double WindowWidth { get; set; } = 1400;
@@ -31,6 +32,11 @@ public sealed class AppSettings
     public List<string> ExifFavorites { get; set; } = [.. Metadata.ExifFavorites.Defaults];
     public string BatchRenameTemplate { get; set; } = "[N]";
     public string Theme { get; set; } = "Dark";
+    public bool DualMonitorMode { get; set; }
+    public string MetadataTimestampFormat { get; set; } = "yyyy-MM-dd HH:mm:ss zzz";
+    public string MetadataGpsFormat { get; set; } = "48.858370, -2.294481";
+    public string MapProvider { get; set; } = "OpenFreeMap";
+    public string MapyApiKey { get; set; } = "";
     public double UiFontSize { get; set; } = 13;
     public int ThumbnailWidth { get; set; } = 240;
     public int ThumbnailHeight { get; set; } = 180;

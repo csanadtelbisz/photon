@@ -7,7 +7,7 @@
   <DockPanel>
     <TextBox DockPanel.Dock="Top" Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Filter tags..." Margin="8,6" />
     <Panel>
-      <ctl:KeyValueListView Rows="{Binding Rows}" ToggleRowClicked="OnToggleRow" />
+      <ctl:KeyValueListView Rows="{Binding Rows}" ToggleRowClicked="OnToggleRow" GpsRowClicked="OnGpsRow" />
       <TextBlock Text="{Binding Message}" Classes="muted" TextWrapping="Wrap" Margin="12"
                  IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                  HorizontalAlignment="Center" VerticalAlignment="Center" />

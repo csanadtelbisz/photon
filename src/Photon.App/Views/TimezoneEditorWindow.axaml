@@ -11,8 +11,10 @@
   <Window.Styles>
     <Style Selector="Border.badge">
       <Setter Property="Background" Value="#C0000000" />
-      <Setter Property="CornerRadius" Value="9" />
-      <Setter Property="Padding" Value="3" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="0" />
     </Style>
     <Style Selector="StackPanel.gap">
       <Setter Property="Opacity" Value="0.45" />
@@ -54,47 +56,60 @@
                   </Grid>
                 </Border>
                 <ItemsRepeater ItemsSource="{Binding Items}" ElementPrepared="OnTilePrepared" ElementClearing="OnTileClearing">
-                  <ItemsRepeater.Layout>
-                    <UniformGridLayout MinItemWidth="156" MinItemHeight="142" MinColumnSpacing="0" MinRowSpacing="4" />
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout MinItemWidth="156" MinItemHeight="130" MinColumnSpacing="0" MinRowSpacing="4" />
                   </ItemsRepeater.Layout>
                   <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:TzItemViewModel">
                       <Grid Classes="tile" ColumnDefinitions="24,*" Background="Transparent">
                         <StackPanel Classes="gap" IsVisible="{Binding ShowGap}" VerticalAlignment="Center" Spacing="6"
                                     HorizontalAlignment="Center" Background="Transparent">
-                          <Button Classes="icon" Padding="2" Click="OnMoveNext" IsVisible="{Binding CanMoveNext}"
+                          <Button Classes="icon" Padding="5" Click="OnMoveNext" IsVisible="{Binding CanMoveNext}"
                                   ToolTip.Tip="Move this photo and the rest of this block to the next block">
                             <PathIcon Data="{StaticResource IconMoveNext}" Width="12" Height="12" />
                           </Button>
-                          <Button Classes="icon" Padding="2" Click="OnSplit" ToolTip.Tip="Start a new time zone here">
+                          <Button Classes="icon" Padding="5" Click="OnMoveFirstBlockNext" IsVisible="{Binding CanMoveFirstBlockNext}"
+                                  ToolTip.Tip="Move the first block into the second block">
+                            <PathIcon Data="{StaticResource IconMoveNext}" Width="12" Height="12" />
+                          </Button>
+                          <Button Classes="icon" Padding="5" Click="OnSplit" IsVisible="{Binding ShowSplit}" ToolTip.Tip="Start a new time zone here">
                             <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" />
                           </Button>
                         </StackPanel>
-                        <Border Grid.Column="1" Background="{DynamicResource PhotonThumbBg}" CornerRadius="4" Padding="4" Margin="0,0,4,0">
+                        <Border Grid.Column="1" Background="{DynamicResource PhotonThumbBg}" CornerRadius="4" Padding="4,4,4,0" Margin="0,0,4,0"
+                                PointerPressed="OnTilePressed">
                           <Grid RowDefinitions="Auto,Auto,Auto">
                             <Border Height="92" CornerRadius="3" ClipToBounds="True">
                               <Image Source="{Binding Thumb.Thumbnail}" Stretch="Uniform" />
                             </Border>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3" Spacing="3">
-                              <Border Classes="badge" IsVisible="{Binding ShowMissingClock}" ToolTip.Tip="{Binding ClockTooltip}">
+                              <Border Classes="badge" IsVisible="{Binding ShowMissingClock}" ToolTip.Tip="{Binding ClockTooltip}" HorizontalAlignment="Center">
                                 <Panel Width="12" Height="12">
                                   <PathIcon Data="{StaticResource IconClock}" Width="12" Height="12" Foreground="#E6EDF3" />
                                   <Border Width="16" Height="2" Background="#F85149" RenderTransform="rotate(-45deg)" />
                                 </Panel>
                               </Border>
-                              <Border Classes="badge" IsVisible="{Binding ShowAdd}" ToolTip.Tip="No time zone is stored yet. The block's time zone will be added.">
-                                <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" Foreground="#3FB950" />
+                              <Border Classes="badge" IsVisible="{Binding ShowAdd}" ToolTip.Tip="No time zone is stored yet. The block's time zone will be added." HorizontalAlignment="Center">
+                                <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" Foreground="#3FB950" HorizontalAlignment="Center" VerticalAlignment="Center" />
                               </Border>
-                              <Border Classes="badge" IsVisible="{Binding ShowSame}" ToolTip.Tip="The block's time zone matches the one stored in the metadata.">
-                                <PathIcon Data="{StaticResource IconCheck}" Width="12" Height="12" Foreground="#3FB950" />
+                              <Border Classes="badge" IsVisible="{Binding ShowSame}" ToolTip.Tip="The block's time zone matches the one stored in the metadata." HorizontalAlignment="Center">
+                                <PathIcon Data="{StaticResource IconCheck}" Width="12" Height="12" Foreground="#3FB950" HorizontalAlignment="Center" VerticalAlignment="Center" />
                               </Border>
                               <Border Classes="badge" IsVisible="{Binding ShowDifferent}"
-                                      ToolTip.Tip="The current block is different from the time zone stored in the metadata.">
-                                <PathIcon Data="{StaticResource IconWarning}" Width="12" Height="12" Foreground="#E3B341" />
+                                      ToolTip.Tip="The current block is different from the time zone stored in the metadata." HorizontalAlignment="Center">
+                                <TextBlock Text="!" FontWeight="Bold" FontSize="14" Foreground="#E3B341" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                              <Border Classes="badge" IsVisible="{Binding ShowAdjustDates}" PointerPressed="OnToggleDateAdjust"
+                                      ToolTip.Tip="Adjust the date and time by the time zone difference" HorizontalAlignment="Center">
+                                <Grid Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                  <PathIcon Data="{StaticResource IconTimeAdjust}" Width="14" Height="14" Foreground="#E6EDF3" />
+                                  <Border Width="16" Height="2" Background="#F85149" RenderTransform="rotate(-45deg)"
+                                          IsVisible="{Binding !AdjustDates}" />
+                                </Grid>
                               </Border>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-                            <TextBlock Grid.Row="2" Text="{Binding TimeText}" FontSize="10" Classes="muted" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="2" Text="{Binding TimeText}" FontSize="10" Classes="muted" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
                           </Grid>
                         </Border>
                       </Grid>

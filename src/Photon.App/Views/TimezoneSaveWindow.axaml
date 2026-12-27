@@ -1,0 +1,36 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Photon.App.ViewModels"
+        x:Class="Photon.App.Views.TimezoneSaveWindow"
+        x:CompileBindings="False"
+        Title="Review time zone changes" Width="760" Height="560" MinWidth="560" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+    <StackPanel Spacing="8" Margin="0,0,0,8">
+      <TextBlock Text="Review the files and date changes before saving." Classes="muted" />
+      <Grid ColumnDefinitions="*,150,150,34" ColumnSpacing="8">
+        <TextBlock Grid.Column="1" Text="Original date" Classes="muted" />
+        <TextBlock Grid.Column="2" Text="New date" Classes="muted" />
+      </Grid>
+    </StackPanel>
+    <ScrollViewer Grid.Row="1">
+      <ItemsControl ItemsSource="{Binding}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TzSaveItemViewModel">
+            <Grid ColumnDefinitions="*,150,150,34" Margin="0,3" ColumnSpacing="8">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
+              <TextBlock Grid.Column="1" Text="{Binding OriginalDate}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding NewDateText}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="ⓘ" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Cursor="Hand" PointerPressed="OnInfo" ToolTip.Tip="{Binding Details}" ToolTip.ShowDelay="0" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Save changes" Classes="accent" Click="OnSave" MinWidth="110" />
+      <Button Content="Cancel" Click="OnCancel" MinWidth="90" />
+    </StackPanel>
+  </Grid>
+</Window>

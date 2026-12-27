@@ -1,7 +1,10 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Photon.App.Services;
+using Photon.Core.Imaging;
 using Photon.Core.IO;
+using Microsoft.VisualBasic.FileIO;
 using Photon.Core.Metadata;
+using Avalonia.Threading;
 
 namespace Photon.App.ViewModels;
 
@@ -13,10 +16,24 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
     private CancellationTokenSource? _prefetchCts;
     private bool _isFullScreenOpen;
     private BrowserTabViewModel? _watchedTab;
+    private MapTabViewModel? _watchedMapTab;
+    private BrowserTabViewModel? _lastBrowserTab;
+    private readonly string? _launchFilePath;
+    private string[] _copiedFilePaths = [];
+    private readonly List<NavigationState> _navigationHistory = [];
+    private int _navigationIndex = -1;
+    private bool _navigationHistoryReady;
+    private bool _restoringNavigation;
+    private bool _historyCaptureQueued;
 
-    public MainViewModel(AppServices services)
+    private sealed record NavigationState(TabItemViewModel? Tab, string? FolderPath, string? PhotoPath,
+        string? TopPanel, string? BottomPanel, string[] OpenPanels);
+
+    public MainViewModel(AppServices services, string? launchFilePath = null)
     {
         Services = services;
+        _launchFilePath = launchFilePath is not null && File.Exists(launchFilePath)
+            && ImageFormats.IsSupported(Path.GetExtension(launchFilePath)) ? PathKey.Normalize(launchFilePath) : null;
         Actions = new FolderActions(services);
 
         Folders = new FoldersPanelViewModel();
@@ -29,15 +46,26 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         Preview.IsNeeded = () => previewPanel.IsActive || _histogramPanel.IsActive;
         Preview.VideoAllowed = () => previewPanel.IsActive && !IsFullScreenOpen;
         _infoPanel = new InfoPanelViewModel(this);
-        _exifPanel = new ExifPanelViewModel(this, services.ExifTool, () => services.Settings.ExifFavorites);
+        _exifPanel = new ExifPanelViewModel(this, services.ExifTool, () => services.Settings.ExifFavorites,
+            () => services.Settings.MetadataTimestampFormat, () => services.Settings.MetadataGpsFormat, services.RequestMap);
+        _exifPanel.SetGpsFormatChanged(value => { services.Settings.MetadataGpsFormat = value; services.NotifyChanged(nameof(Photon.Core.Settings.AppSettings.MetadataGpsFormat)); });
         BottomGroup = new PanelGroupViewModel([previewPanel, _infoPanel, _exifPanel, _histogramPanel]);
         services.SettingsChanged += OnSettingChanged;
+        services.MapRequested += path => _ = OpenMapAsync(path);
+        services.MapPhotoSelected += path => SelectMapPhoto(path, false);
+        services.MapPhotoOpened += path => SelectMapPhoto(path, true);
+        services.MapPhotoDeselected += DeselectMapPhoto;
+        Tabs.Items.CollectionChanged += (_, _) => RefreshMapPanels();
 
         RestorePanels();
         Tabs.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TabSet.Selected)) OnActiveTabChanged();
         };
+        TopGroup.PropertyChanged += OnPanelHistoryChanged;
+        BottomGroup.PropertyChanged += OnPanelHistoryChanged;
+        TopGroup.Items.CollectionChanged += (_, _) => RecordNavigationState();
+        BottomGroup.Items.CollectionChanged += (_, _) => RecordNavigationState();
 
         Actions.FolderRenamed += async (_, e) => await OnFolderRenamedAsync(e.Old, e.New);
         Actions.FolderCreated += async (_, e) => await OnFolderCreatedAsync(e.Parent, e.Created);
@@ -60,6 +88,7 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
             _isFullScreenOpen = value;
             if (value)
             {
+                _prefetchCts?.Cancel();
                 Preview.StopVideo();
                 return;
             }
@@ -70,7 +99,13 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
     }
 
     public BrowserTabViewModel? ActiveTab => Tabs.Selected as BrowserTabViewModel;
-    public ThumbnailItemViewModel? CurrentItem => ActiveTab?.CurrentItem;
+    public string? LaunchFilePath => _launchFilePath;
+    public ThumbnailItemViewModel? CurrentItem => Tabs.Selected is MapTabViewModel map ? map.CurrentItem : ActiveTab?.CurrentItem;
+    public bool IsMapActive => Tabs.Selected is MapTabViewModel;
+    public string StatusFileText => IsMapActive ? CurrentItem?.Name ?? "" : ActiveTab?.CurrentText ?? "";
+    public string MapCoordinateStatus => (Tabs.Selected as MapTabViewModel)?.CoordinateStatus ?? "";
+    public string MapCoordinateTooltip => (Tabs.Selected as MapTabViewModel)?.CoordinateTooltip ?? "";
+    public bool MapCoordinatesLoading => (Tabs.Selected as MapTabViewModel)?.IsLoadingCoordinates ?? false;
     public IEnumerable<PanelViewModel> AllPanels => TopGroup.AllPanels.Concat(BottomGroup.AllPanels);
 
     public event EventHandler<ThumbnailListViewModel>? FullScreenRequested;
@@ -85,17 +120,40 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         }
 
         var active = Math.Clamp(Services.Settings.ActiveTab, 0, paths.Count - 1);
+        var launchDirectory = _launchFilePath is null ? null : Path.GetDirectoryName(_launchFilePath);
+        if (launchDirectory is not null)
+        {
+            paths = [launchDirectory];
+            active = 0;
+        }
         BrowserTabViewModel? activeTab = null;
         for (var i = 0; i < paths.Count; i++)
         {
             var tab = CreateTab();
             Tabs.Items.Add(tab);
-            if (i == active) activeTab = tab;
-            _ = tab.NavigateAsync(paths[i]);
+            if (i == active)
+            {
+                activeTab = tab;
+                await tab.NavigateAsync(paths[i], startBackgroundWork: _launchFilePath is null);
+                if (_launchFilePath is not null) tab.List.SelectByPath(_launchFilePath);
+            }
+            else
+            {
+                _ = tab.NavigateAsync(paths[i], startBackgroundWork: _launchFilePath is null);
+            }
         }
 
         Tabs.Selected = activeTab;
+        StartNavigationHistory();
+        if (_launchFilePath is not null)
+        {
+            OpenFullScreen();
+            _ = EnsureExifToolAsync();
+            return;
+        }
+
         await EnsureExifToolAsync();
+        if (Services.Settings.DualMonitorMode) OpenFullScreen();
     }
 
     public async Task OpenFolderAsync(string path, bool newTab)
@@ -134,6 +192,220 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         Tabs.Selected = existing;
     }
 
+    public void OpenMapWithoutSelection()
+    {
+        var map = Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault();
+        if (map is null)
+        {
+            map = new MapTabViewModel(Services);
+            Tabs.Items.Add(map);
+        }
+        map.Deselect();
+        map.UpdatePanels(Tabs.Items.OfType<BrowserTabViewModel>());
+        Tabs.Selected = map;
+    }
+
+    public async Task OpenMapAsync(string path)
+    {
+        if (Services.ExifTool.Service is not { } service) return;
+        var tags = await service.ReadAllAsync(path);
+        if (!MetadataValueFormatter.TryGetPosition(tags, out var latitude, out var longitude)) return;
+        var map = Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault();
+        if (map is null)
+        {
+            map = new MapTabViewModel(Services);
+            Tabs.Items.Add(map);
+        }
+        var item = Tabs.Items.OfType<BrowserTabViewModel>()
+            .SelectMany(t => t.List.Items)
+            .FirstOrDefault(i => Photon.Core.IO.PathKey.Equal(i.Entry.Path, path));
+        if (item is null)
+        {
+            var file = new FileInfo(path);
+            item = new ThumbnailItemViewModel(new FileEntry(file.FullName, file.Name, file.Extension, file.Length,
+                file.CreationTime, file.LastWriteTime), Services.Thumbnails);
+        }
+        map.Show(item, latitude, longitude);
+        OnPropertyChanged(nameof(CurrentItem));
+        Tabs.Selected = map;
+        RefreshMapPanels();
+    }
+
+    private void SelectMapPhoto(string path, bool openFullScreen)
+    {
+        var map = Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault();
+        if (map is null) return;
+        var photo = map.Photos.FirstOrDefault(p => Photon.Core.IO.PathKey.Equal(p.Path, path));
+        var isCurrent = Photon.Core.IO.PathKey.Equal(map.CurrentPath, path);
+        if (photo is null && !isCurrent) return;
+        var item = FindThumbnailItem(path) ?? CreateLooseThumbnailItem(path);
+        map.Show(item, photo?.Latitude ?? map.Latitude ?? 0, photo?.Longitude ?? map.Longitude ?? 0);
+        OnPropertyChanged(nameof(CurrentItem));
+        OnPropertyChanged(nameof(StatusFileText));
+        Tabs.Selected = map;
+        if (openFullScreen) _ = OpenMapPhotoFullScreenAsync(path);
+    }
+
+    private async Task OpenMapPhotoFullScreenAsync(string path)
+    {
+        var tab = Tabs.Items.OfType<BrowserTabViewModel>()
+            .FirstOrDefault(t => t.List.Items.Any(i => Photon.Core.IO.PathKey.Equal(i.Entry.Path, path)));
+        if (tab is null)
+        {
+            var map = Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault();
+            var wasMapSelected = ReferenceEquals(Tabs.Selected, map);
+            if (Path.GetDirectoryName(path) is { } folder) await OpenFolderAsync(folder, true);
+            tab = ActiveTab;
+            if (wasMapSelected && map is not null) Tabs.Selected = map;
+        }
+        if (tab is null || IsFullScreenOpen) return;
+        tab.List.SelectByPath(path);
+        FullScreenRequested?.Invoke(this, tab.List);
+    }
+
+    private ThumbnailItemViewModel? FindThumbnailItem(string path) => Tabs.Items.OfType<BrowserTabViewModel>()
+        .SelectMany(t => t.List.Items).FirstOrDefault(i => Photon.Core.IO.PathKey.Equal(i.Entry.Path, path));
+
+    private ThumbnailItemViewModel CreateLooseThumbnailItem(string path)
+    {
+        var file = new FileInfo(path);
+        return new ThumbnailItemViewModel(new FileEntry(file.FullName, file.Name, file.Extension, file.Length,
+            file.CreationTime, file.LastWriteTime), Services.Thumbnails);
+    }
+
+    private void DeselectMapPhoto()
+    {
+        Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault()?.Deselect();
+        OnPropertyChanged(nameof(CurrentItem));
+    }
+
+    private void OpenMapPhotoFullScreen()
+    {
+        if (Tabs.Selected is not MapTabViewModel { CurrentPath: { } path }) return;
+        SelectMapPhoto(path, true);
+    }
+
+    private void RefreshMapPanels() => Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault()
+        ?.UpdatePanels(Tabs.Items.OfType<BrowserTabViewModel>());
+
+    public bool CanTransferThumbnails(IEnumerable<string> paths, string destination)
+    {
+        if (!Directory.Exists(destination)) return false;
+        var files = paths.ToList();
+        return files.Count > 0 && files.All(path => File.Exists(path)
+            && !Photon.Core.IO.PathKey.Equal(Path.GetDirectoryName(path) ?? "", destination)
+            && !File.Exists(Path.Combine(destination, Path.GetFileName(path))));
+    }
+
+    public async Task TransferThumbnailsAsync(IEnumerable<string> paths, string destination, bool move)
+    {
+        var files = paths.ToList();
+        if (!CanTransferThumbnails(files, destination)) return;
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (var path in files)
+                {
+                    var target = Path.Combine(destination, Path.GetFileName(path));
+                    if (move) File.Move(path, target);
+                    else File.Copy(path, target);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            await Services.Dialogs.ShowErrorAsync(move ? "Move files" : "Copy files", ex.Message);
+        }
+
+        await RefreshAfterTransferAsync(files, destination);
+    }
+
+    /// <summary>Copies or moves every file it can, then lists the ones that failed in one message.</summary>
+    public async Task TransferFilesAsync(IEnumerable<string> paths, string destination, bool move)
+    {
+        var files = paths.Distinct(Photon.Core.IO.PathKey.Comparer).ToList();
+        var failures = await Task.Run(() =>
+        {
+            var errors = new List<string>();
+            foreach (var path in files)
+            {
+                var name = Path.GetFileName(path);
+                var target = Path.Combine(destination, name);
+                try
+                {
+                    if (Photon.Core.IO.PathKey.Equal(Path.GetDirectoryName(path) ?? "", destination))
+                        throw new IOException("The file is already in this folder.");
+                    if (File.Exists(target)) throw new IOException("A file with this name already exists in the destination.");
+                    if (move) File.Move(path, target);
+                    else File.Copy(path, target);
+                }
+                catch (Exception ex) { errors.Add($"{name}: {ex.Message}"); }
+            }
+            return errors;
+        });
+        await RefreshAfterTransferAsync(files, destination);
+        if (failures.Count > 0)
+            await Services.Dialogs.ShowErrorAsync(move ? "Move files" : "Copy files", string.Join("\n", failures));
+    }
+
+    private async Task RefreshAfterTransferAsync(IReadOnlyList<string> files, string destination)
+    {
+        foreach (var tab in Tabs.Items.OfType<BrowserTabViewModel>().Where(t =>
+                     Photon.Core.IO.PathKey.Equal(t.Path, destination)
+                     || files.Any(path => Photon.Core.IO.PathKey.Equal(t.Path, Path.GetDirectoryName(path) ?? ""))))
+            await tab.RefreshAsync();
+        foreach (var folder in files.Select(Path.GetDirectoryName).Append(destination).Where(p => p is not null).Distinct(Photon.Core.IO.PathKey.Comparer))
+            if (await Folders.Tree.FindAsync(folder!) is { } node) await node.ReloadChildrenAsync();
+    }
+
+    public async Task DeleteFilesAsync(IEnumerable<string> paths)
+    {
+        var files = paths.Distinct(Photon.Core.IO.PathKey.Comparer).Where(File.Exists).ToList();
+        if (files.Count == 0) return;
+        if (!await Services.Dialogs.ConfirmAsync("Move to Recycle Bin", $"Move {files.Count} selected file(s) to the recycle bin?", "Move to Recycle Bin")) return;
+        var failures = new List<string>();
+        foreach (var file in files)
+        {
+            try { FileSystem.DeleteFile(file, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin); }
+            catch (Exception ex) { failures.Add($"{Path.GetFileName(file)}: {ex.Message}"); }
+        }
+        foreach (var tab in Tabs.Items.OfType<BrowserTabViewModel>()
+                     .Where(t => files.Any(path => Photon.Core.IO.PathKey.Equal(t.Path, Path.GetDirectoryName(path) ?? ""))))
+            await tab.RefreshAsync();
+        if (failures.Count > 0) await Services.Dialogs.ShowErrorAsync("Some files could not be deleted", string.Join("\n", failures));
+    }
+
+    private bool CopySelectedFiles()
+    {
+        if (ActiveTab is not { } tab) return false;
+        _copiedFilePaths = tab.List.SelectedItems.Select(i => i.Entry.Path).ToArray();
+        if (_copiedFilePaths.Length == 0 && tab.List.CurrentItem is { IsFolder: false } current)
+            _copiedFilePaths = [current.Entry.Path];
+        return _copiedFilePaths.Length > 0;
+    }
+
+    private async Task<bool> PasteFilesAsync()
+    {
+        if (ActiveTab is not { } tab || _copiedFilePaths.Length == 0) return false;
+        var files = _copiedFilePaths.Where(File.Exists).ToList();
+        var failures = new List<string>();
+        foreach (var source in files)
+        {
+            var name = Path.GetFileName(source);
+            var stem = Path.GetFileNameWithoutExtension(source);
+            var extension = Path.GetExtension(source);
+            var destination = Path.Combine(tab.Path, name);
+            for (var copy = 1; File.Exists(destination); copy++)
+                destination = Path.Combine(tab.Path, $"{stem} - Copy{(copy == 1 ? "" : $" ({copy})")}{extension}");
+            try { File.Copy(source, destination); }
+            catch (Exception ex) { failures.Add($"{name}: {ex.Message}"); }
+        }
+        await tab.RefreshAsync();
+        if (failures.Count > 0) await Services.Dialogs.ShowErrorAsync("Paste files", string.Join("\n", failures));
+        return true;
+    }
+
     private void OnSettingChanged(string key)
     {
         switch (key)
@@ -142,7 +414,12 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
             case nameof(Photon.Core.Settings.AppSettings.ThumbnailHeight):
                 foreach (var tab in Tabs.Items.OfType<BrowserTabViewModel>()) tab.List.ReloadThumbnails();
                 break;
+            case nameof(Photon.Core.Settings.AppSettings.CustomSortFileName):
+                foreach (var tab in Tabs.Items.OfType<BrowserTabViewModel>()) _ = tab.RefreshAsync();
+                break;
             case nameof(Photon.Core.Settings.AppSettings.ExifFavorites):
+            case nameof(Photon.Core.Settings.AppSettings.MetadataTimestampFormat):
+            case nameof(Photon.Core.Settings.AppSettings.MetadataGpsFormat):
                 _exifPanel.RefreshFavorites();
                 break;
         }
@@ -152,7 +429,9 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
     {
         var index = Tabs.Items.IndexOf(tab);
         var wasSelected = ReferenceEquals(tab, Tabs.Selected);
+        if (tab is MapTabViewModel map) map.Close();
         Tabs.Items.Remove(tab);
+        RefreshMapPanels();
         if (wasSelected && Tabs.Items.Count > 0) Tabs.Selected = Tabs.Items[Math.Min(index, Tabs.Items.Count - 1)];
     }
 
@@ -167,9 +446,22 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
 
     public void OpenFullScreen()
     {
-        if (ActiveTab is not { } tab || IsFullScreenOpen || tab.List.Items.Count == 0) return;
+        var tab = ActiveTab ?? _lastBrowserTab;
+        if (tab is null || IsFullScreenOpen || tab.List.Items.Count == 0) return;
         if (tab.List.CurrentItem is null) tab.List.MoveTo(0, false);
         FullScreenRequested?.Invoke(this, tab.List);
+    }
+
+    public void ToggleDualMonitorMode()
+    {
+        Services.Settings.DualMonitorMode = !Services.Settings.DualMonitorMode;
+        Services.NotifyChanged(nameof(Photon.Core.Settings.AppSettings.DualMonitorMode));
+    }
+
+    public void RevealPanel(string panelId)
+    {
+        var panel = BottomGroup.AllPanels.FirstOrDefault(p => p.Id == panelId);
+        if (panel is not null) BottomGroup.Reveal(panel);
     }
 
     public async Task SetExifToolPathAsync(string path)
@@ -231,6 +523,16 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         tab.Navigated += (_, _) =>
         {
             if (ReferenceEquals(tab, ActiveTab)) _ = Folders.Tree.RevealAsync(tab.Path);
+            RecordNavigationState();
+        };
+        tab.List.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ThumbnailListViewModel.Items))
+            {
+                if (Tabs.Items.OfType<MapTabViewModel>().FirstOrDefault() is { } map) map.InvalidatePanelFiles(tab);
+                else RefreshMapPanels();
+            }
+            else if (e.PropertyName == nameof(ThumbnailListViewModel.CurrentItem)) RecordNavigationState();
         };
         tab.List.ItemActivated += (_, _) =>
         {
@@ -242,15 +544,25 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
     private void OnActiveTabChanged()
     {
         if (_watchedTab is not null) _watchedTab.PropertyChanged -= OnTabPropertyChanged;
+        if (_watchedMapTab is not null) _watchedMapTab.PropertyChanged -= OnMapTabPropertyChanged;
         _watchedTab = ActiveTab;
+        _watchedMapTab = Tabs.Selected as MapTabViewModel;
+        if (_watchedMapTab is not null) _watchedMapTab.PropertyChanged += OnMapTabPropertyChanged;
+        if (_watchedTab is not null) _lastBrowserTab = _watchedTab;
         if (_watchedTab is not null)
         {
             _watchedTab.PropertyChanged += OnTabPropertyChanged;
             if (_watchedTab.Path.Length > 0) _ = Folders.Tree.RevealAsync(_watchedTab.Path);
         }
+        RecordNavigationState();
 
         OnPropertyChanged(nameof(ActiveTab));
         OnPropertyChanged(nameof(CurrentItem));
+        OnPropertyChanged(nameof(IsMapActive));
+        OnPropertyChanged(nameof(StatusFileText));
+        OnPropertyChanged(nameof(MapCoordinateStatus));
+        OnPropertyChanged(nameof(MapCoordinateTooltip));
+        OnPropertyChanged(nameof(MapCoordinatesLoading));
         PrefetchCurrent();
     }
 
@@ -258,7 +570,132 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
     {
         if (e.PropertyName != nameof(BrowserTabViewModel.CurrentItem)) return;
         OnPropertyChanged(nameof(CurrentItem));
+        OnPropertyChanged(nameof(StatusFileText));
         PrefetchCurrent();
+    }
+
+    private void OnMapTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MapTabViewModel.CurrentItem))
+        {
+            OnPropertyChanged(nameof(CurrentItem));
+            OnPropertyChanged(nameof(StatusFileText));
+            RecordNavigationState();
+        }
+        if (e.PropertyName is nameof(MapTabViewModel.CoordinateStatus) or nameof(MapTabViewModel.CoordinateTooltip)
+            or nameof(MapTabViewModel.IsLoadingCoordinates))
+        {
+            OnPropertyChanged(nameof(MapCoordinateStatus));
+            OnPropertyChanged(nameof(MapCoordinateTooltip));
+            OnPropertyChanged(nameof(MapCoordinatesLoading));
+        }
+    }
+
+    private void OnPanelHistoryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TabSet.Selected)) RecordNavigationState();
+    }
+
+    private void StartNavigationHistory()
+    {
+        _navigationHistory.Clear();
+        _navigationHistory.Add(CaptureNavigationState());
+        _navigationIndex = 0;
+        _navigationHistoryReady = true;
+    }
+
+    private NavigationState CaptureNavigationState()
+    {
+        var tab = Tabs.Selected;
+        var folder = tab is BrowserTabViewModel browser ? browser.Path : null;
+        var photo = tab switch
+        {
+            BrowserTabViewModel browserTab => browserTab.CurrentItem?.Entry.Path,
+            MapTabViewModel map => map.CurrentPath,
+            _ => null,
+        };
+        return new NavigationState(tab, folder, photo, (TopGroup.Selected as PanelViewModel)?.Id,
+            (BottomGroup.Selected as PanelViewModel)?.Id,
+            AllPanels.Where(IsPanelOpen).Select(p => p.Id).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private void RecordNavigationState()
+    {
+        if (!_navigationHistoryReady || _restoringNavigation || _historyCaptureQueued) return;
+        _historyCaptureQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _historyCaptureQueued = false;
+            if (!_navigationHistoryReady || _restoringNavigation) return;
+            var state = CaptureNavigationState();
+            if (_navigationIndex >= 0 && StatesEqual(_navigationHistory[_navigationIndex], state)) return;
+            if (_navigationIndex + 1 < _navigationHistory.Count)
+                _navigationHistory.RemoveRange(_navigationIndex + 1, _navigationHistory.Count - _navigationIndex - 1);
+            _navigationHistory.Add(state);
+            if (_navigationHistory.Count > 100) _navigationHistory.RemoveAt(0);
+            _navigationIndex = _navigationHistory.Count - 1;
+        }, DispatcherPriority.Background);
+    }
+
+    private static bool StatesEqual(NavigationState a, NavigationState b) =>
+        ReferenceEquals(a.Tab, b.Tab) && NullablePathEquals(a.FolderPath, b.FolderPath) && NullablePathEquals(a.PhotoPath, b.PhotoPath)
+        && a.TopPanel == b.TopPanel && a.BottomPanel == b.BottomPanel && a.OpenPanels.SequenceEqual(b.OpenPanels);
+
+    private static bool NullablePathEquals(string? a, string? b) => a is null ? b is null : b is not null && PathKey.Equal(a, b);
+
+    private bool BeginHistoryNavigation(int direction)
+    {
+        if (_restoringNavigation) return true;
+        if (_navigationIndex + direction < 0 || _navigationIndex + direction >= _navigationHistory.Count) return false;
+        _ = NavigateHistoryAsync(direction);
+        return true;
+    }
+
+    private async Task<bool> NavigateHistoryAsync(int direction)
+    {
+        var target = _navigationIndex + direction;
+        if (!_navigationHistoryReady || _restoringNavigation || target < 0 || target >= _navigationHistory.Count) return false;
+        _navigationIndex = target;
+        var state = _navigationHistory[target];
+        _restoringNavigation = true;
+        try
+        {
+            var tab = state.Tab;
+            if (tab is not null && !Tabs.Items.Contains(tab)) return false;
+            if (tab is BrowserTabViewModel browser && state.FolderPath is { Length: > 0 } folder
+                && !PathKey.Equal(browser.Path, folder))
+                await browser.NavigateAsync(folder);
+            if (tab is MapTabViewModel map)
+            {
+                Tabs.Selected = map;
+                if (state.PhotoPath is { Length: > 0 } photo) await OpenMapAsync(photo);
+                else map.Deselect();
+            }
+            else
+            {
+                Tabs.Selected = tab;
+                if (tab is BrowserTabViewModel active)
+                {
+                    if (state.PhotoPath is { Length: > 0 } photo) active.List.SelectByPath(photo);
+                    else active.List.DeselectAll();
+                }
+            }
+            RestorePanelState(state);
+            return true;
+        }
+        finally
+        {
+            _restoringNavigation = false;
+            _historyCaptureQueued = false;
+        }
+    }
+
+    private void RestorePanelState(NavigationState state)
+    {
+        foreach (var panel in AllPanels)
+            (TopGroup.AllPanels.Contains(panel) ? TopGroup : BottomGroup).SetOpen(panel, state.OpenPanels.Contains(panel.Id));
+        TopGroup.Selected = TopGroup.AllPanels.FirstOrDefault(p => p.Id == state.TopPanel && TopGroup.IsOpen(p));
+        BottomGroup.Selected = BottomGroup.AllPanels.FirstOrDefault(p => p.Id == state.BottomPanel && BottomGroup.IsOpen(p));
     }
 
     private void PrefetchCurrent()
@@ -274,6 +711,7 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         try
         {
             await Task.Delay(150, ct);
+            if (IsFullScreenOpen || ct.IsCancellationRequested) return;
             Services.ViewImages.Trim([item.Entry.Path]);
             await Services.ViewImages.GetAsync(item.Entry);
         }
@@ -312,12 +750,45 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         {
             if (ActiveTab is { } t) _ = t.RenameCurrentFileAsync();
         });
+        h.Register(Commands.ToggleTag, Contexts.Thumbnails, () =>
+        {
+            if (ActiveTab?.List.CurrentItem is not { IsFolder: false } item) return false;
+            _ = ActiveTab.List.ToggleTagAsync(item);
+            return true;
+        });
+        h.Register(Commands.FocusCurrentFolder, Contexts.Thumbnails, () =>
+        {
+            if (ActiveTab is not { Path.Length: > 0 } tab) return false;
+            TopGroup.Reveal(Folders);
+            _ = Folders.Tree.RevealAsync(tab.Path);
+            return true;
+        });
+        h.Register(Commands.DeleteFiles, Contexts.Thumbnails, () =>
+        {
+            if (ActiveTab is not { } tab) return false;
+            var files = tab.List.SelectedItems.Select(i => i.Entry.Path).ToList();
+            if (files.Count == 0 && tab.List.CurrentItem is { IsFolder: false } current) files.Add(current.Entry.Path);
+            _ = DeleteFilesAsync(files);
+            return true;
+        });
+        h.Register(Commands.CopyFiles, Contexts.Thumbnails, CopySelectedFiles);
+        h.Register(Commands.PasteFiles, Contexts.Thumbnails, () =>
+        {
+            if (ActiveTab is null || _copiedFilePaths.Length == 0) return false;
+            _ = PasteFilesAsync();
+            return true;
+        });
+        h.Register(Commands.HistoryBack, Contexts.Global, () => BeginHistoryNavigation(-1));
+        h.Register(Commands.HistoryForward, Contexts.Global, () => BeginHistoryNavigation(1));
         h.Register(Commands.Refresh, Contexts.Global, () =>
         {
             if (ActiveTab is { } t) _ = t.RefreshAsync();
             if (Folders.Tree.Selected is { } n) _ = n.ReloadChildrenAsync();
         });
         h.Register(Commands.OpenViewer, Contexts.Thumbnails, OpenFullScreen);
+        h.Register(Commands.OpenViewer, Contexts.Map, OpenMapPhotoFullScreen);
+        h.Register(Commands.ToggleDualMonitor, Contexts.Thumbnails, ToggleDualMonitorMode);
+        h.Register(Commands.ToggleDualMonitor, Contexts.FullScreen, ToggleDualMonitorMode);
         h.Register(Commands.SelectAll, Contexts.Thumbnails, () => ActiveTab?.List.SelectAll());
         h.Register(Commands.NewTab, Contexts.Global, () =>
         {
@@ -331,6 +802,11 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         h.Register(Commands.PanelInfo, Contexts.Thumbnails, () => BottomGroup.Reveal(_infoPanel));
         h.Register(Commands.PanelExif, Contexts.Thumbnails, () => BottomGroup.Reveal(_exifPanel));
         h.Register(Commands.PanelHistogram, Contexts.Thumbnails, () => BottomGroup.Reveal(_histogramPanel));
+        h.Register(Commands.PanelPreview, Contexts.Thumbnails, () => BottomGroup.Reveal(BottomGroup.AllPanels.OfType<PreviewPanelViewModel>().First()));
+        h.Register(Commands.PanelInfo, Contexts.Map, () => BottomGroup.Reveal(_infoPanel));
+        h.Register(Commands.PanelExif, Contexts.Map, () => BottomGroup.Reveal(_exifPanel));
+        h.Register(Commands.PanelHistogram, Contexts.Map, () => BottomGroup.Reveal(_histogramPanel));
+        h.Register(Commands.PanelPreview, Contexts.Map, () => BottomGroup.Reveal(BottomGroup.AllPanels.OfType<PreviewPanelViewModel>().First()));
         h.Register(Commands.VideoPlayPause, Contexts.Video, () => Services.ActiveVideo?.TogglePlay());
         h.Register(Commands.VideoPlayPause, Contexts.Thumbnails, () =>
         {

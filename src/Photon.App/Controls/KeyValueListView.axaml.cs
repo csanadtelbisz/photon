@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Photon.App.ViewModels;
 
 namespace Photon.App.Controls;
@@ -13,9 +15,11 @@ public partial class KeyValueListView : UserControl
     public KeyValueListView()
     {
         InitializeComponent();
+        AddHandler(PointerPressedEvent, OnGpsPointerPressed, RoutingStrategies.Tunnel, true);
     }
 
     public event EventHandler<KeyValueRow>? ToggleRowClicked;
+    public event EventHandler<(KeyValueRow Row, bool Control)>? GpsRowClicked;
 
     public IEnumerable<KeyValueRow>? Rows
     {
@@ -34,6 +38,17 @@ public partial class KeyValueListView : UserControl
         if (sender is Control { DataContext: KeyValueRow row } && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             ToggleRowClicked?.Invoke(this, row);
+            e.Handled = true;
+        }
+    }
+
+    private void OnGpsPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        var row = (e.Source as Visual)?.FindAncestorOfType<Grid>(true)?.DataContext as KeyValueRow;
+        if (row is { IsGps: true })
+        {
+            GpsRowClicked?.Invoke(this, (row, e.KeyModifiers.HasFlag(KeyModifiers.Control)));
             e.Handled = true;
         }
     }

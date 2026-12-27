@@ -1,6 +1,11 @@
-bin/
+﻿bin/
 obj/
 .vs/
+.idea/
 *.user
+*.suo
 artifacts/
 /Photon.exe
+/Photon.exe.WebView2/
+err*.txt
+*.log

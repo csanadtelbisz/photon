@@ -74,6 +74,8 @@ public sealed class TimezoneBlocks
 
     public bool CanMoveToNext(int item) => !IsFirstInBlock(item) && Blocks.IndexOf(BlockOf(item)) < Blocks.Count - 1;
 
+    public bool CanMoveFirstBlockToNext(int item) => Blocks.Count > 1 && Blocks[0].Items[0] == item;
+
     public bool CanDelete(TimezoneBlock block) => Blocks.IndexOf(block) > 0;
 
     /// <summary>Starts a new block at this file, keeping the offset of the block it came from.</summary>
@@ -99,6 +101,15 @@ public sealed class TimezoneBlocks
         var at = block.Items.IndexOf(item);
         next.Items.InsertRange(0, block.Items.Skip(at));
         block.Items.RemoveRange(at, block.Items.Count - at);
+        Reindex();
+        return true;
+    }
+
+    public bool MoveFirstBlockToNext(int item)
+    {
+        if (!CanMoveFirstBlockToNext(item)) return false;
+        Blocks[1].Items.InsertRange(0, Blocks[0].Items);
+        Blocks.RemoveAt(0);
         Reindex();
         return true;
     }

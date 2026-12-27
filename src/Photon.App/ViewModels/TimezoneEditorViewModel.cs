@@ -13,9 +13,31 @@ namespace Photon.App.ViewModels;
 
 public sealed record TzOption(TimeSpan Offset, string Label);
 
+public sealed class TzSaveItemViewModel : ViewModelBase
+{
+    public TzSaveItemViewModel(TzItemViewModel item, DateTimeOffset? newDate, IReadOnlyList<MetadataTagChange> changes)
+    {
+        Item = item;
+        NewDate = newDate;
+        Changes = changes;
+    }
+
+    public TzItemViewModel Item { get; }
+    public string Name => Item.Name;
+    public string OriginalDate => Item.Info.Taken is not { } date ? "No date"
+        : Item.Info.Offset is { } offset
+            ? new DateTimeOffset(date, offset).ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)
+            : date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+    public string NewDateText => NewDate?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "No date";
+    public DateTimeOffset? NewDate { get; }
+    public IReadOnlyList<MetadataTagChange> Changes { get; }
+    public string Details => Changes.Count == 0 ? "No metadata tags will be changed." : string.Join("\n", Changes.Select(c => $"{c.Group}:{c.Name}: {c.OldValue} → {c.NewValue}"));
+}
+
 public sealed partial class TzItemViewModel : ViewModelBase
 {
     private readonly TimezoneEditorViewModel _owner;
+    [ObservableProperty] private bool _adjustDates = true;
 
     public TzItemViewModel(int index, ThumbnailItemViewModel thumb, TimeInfo info, TimezoneEditorViewModel owner)
     {
@@ -33,12 +55,15 @@ public sealed partial class TzItemViewModel : ViewModelBase
     public bool HasDate => Info.Taken is not null;
     public string TimeText => Info.Taken is { } t ? t.ToString("G", CultureInfo.CurrentCulture) : "no date";
 
-    public bool ShowGap => !_owner.Core.IsFirstInBlock(Index);
+    public bool ShowGap => !_owner.Core.IsFirstInBlock(Index) || CanMoveFirstBlockNext;
     public bool CanMoveNext => _owner.Core.CanMoveToNext(Index);
+    public bool CanMoveFirstBlockNext => _owner.Core.CanMoveFirstBlockToNext(Index);
+    public bool ShowSplit => !_owner.Core.IsFirstInBlock(Index);
     public bool ShowMissingClock => Info.Offset is null;
     public bool ShowAdd => HasDate && _owner.Core.StatusOf(Index) == TimezoneStatus.Added;
     public bool ShowSame => HasDate && _owner.Core.StatusOf(Index) == TimezoneStatus.Same;
     public bool ShowDifferent => HasDate && _owner.Core.StatusOf(Index) == TimezoneStatus.Different;
+    public bool ShowAdjustDates => HasDate && _owner.Core.StatusOf(Index) != TimezoneStatus.Same;
 
     public string ClockTooltip => HasDate ? "The metadata has no time zone offset." : "The metadata has no date, so no time zone can be saved.";
 
@@ -48,10 +73,12 @@ public sealed partial class TzItemViewModel : ViewModelBase
     {
         foreach (var name in new[]
         {
-            nameof(ShowGap), nameof(CanMoveNext), nameof(ShowAdd), nameof(ShowSame), nameof(ShowDifferent),
+            nameof(ShowGap), nameof(CanMoveNext), nameof(CanMoveFirstBlockNext), nameof(ShowSplit), nameof(ShowAdd), nameof(ShowSame), nameof(ShowDifferent), nameof(ShowAdjustDates),
         })
             OnPropertyChanged(name);
     }
+
+    partial void OnAdjustDatesChanged(bool value) => _owner.RefreshPreviewState();
 }
 
 public sealed partial class TzBlockViewModel : ViewModelBase
@@ -127,6 +154,7 @@ public sealed partial class TimezoneEditorViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<TzOption> Options { get; private set; } = [];
 
     public bool CanSave => _loaded && !IsSaving && ChangedCount > 0;
+    public IReadOnlyList<TzSaveItemViewModel> SaveItems { get; private set; } = [];
 
     partial void OnChangedCountChanged(int value) => OnPropertyChanged(nameof(CanSave));
 
@@ -188,12 +216,53 @@ public sealed partial class TimezoneEditorViewModel : ViewModelBase, IDisposable
         if (Core.MoveToNext(item.Index)) Reconcile();
     }
 
+    public void MoveFirstBlockToNext(TzItemViewModel item)
+    {
+        if (Core.MoveFirstBlockToNext(item.Index)) Reconcile();
+    }
+
     public void DeleteBlock(TzBlockViewModel block)
     {
         if (Core.Delete(block.Core)) Reconcile();
     }
 
     public void OffsetsChanged() => RefreshState();
+
+    public void RefreshPreviewState() => RefreshState();
+
+    public async Task<IReadOnlyList<TzSaveItemViewModel>> PrepareSaveAsync(CancellationToken ct = default)
+    {
+        if (_services.ExifTool.Service is not { } exif) return [];
+        var result = new List<TzSaveItemViewModel>();
+        foreach (var index in Core.Changed(i => _items[i].HasDate))
+        {
+            ct.ThrowIfCancellationRequested();
+            var item = _items[index];
+            var tags = await exif.ReadAllAsync(item.Thumb.Entry.Path, ct);
+            var newOffset = Core.OffsetOf(item.Index);
+            IReadOnlyList<MetadataTagChange> changes;
+            DateTimeOffset? newDate;
+            if (item.IsVideo && item.Info.Taken is { } videoTaken)
+            {
+                var videoChange = ExifTime.BuildVideoCreationDateChange(tags, videoTaken, item.Info.Offset, newOffset, item.AdjustDates);
+                changes = [videoChange.Change];
+                newDate = videoChange.Date;
+            }
+            else
+            {
+                changes = item.AdjustDates
+                    ? ExifTime.BuildDateChanges(tags, item.Info.Taken, item.Info.Offset, newOffset)
+                    : ExifTime.BuildOffsetChanges(tags, newOffset);
+                var oldOffset = item.Info.Offset ?? TimeSpan.Zero;
+                var date = item.Info.Taken?.Add(item.AdjustDates ? newOffset - oldOffset : TimeSpan.Zero);
+                newDate = date is { } d ? new DateTimeOffset(d, newOffset) : null;
+            }
+            result.Add(new TzSaveItemViewModel(item, newDate, changes));
+        }
+
+        SaveItems = result;
+        return result;
+    }
 
     private void Reconcile()
     {
@@ -234,24 +303,23 @@ public sealed partial class TimezoneEditorViewModel : ViewModelBase, IDisposable
         Summary = ChangedCount == 0 ? "No changes." : $"{ChangedCount} file(s) will be changed.";
     }
 
-    public async Task<IReadOnlyList<string>> SaveAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<string>> SaveAsync(IReadOnlyList<TzSaveItemViewModel> items, CancellationToken ct = default)
     {
         var failures = new List<string>();
         if (_services.ExifTool.Service is not { } exif) return ["ExifTool is not available."];
 
-        var changed = Core.Changed(i => _items[i].HasDate).ToList();
         IsSaving = true;
         Progress = 0;
         try
         {
-            for (var n = 0; n < changed.Count; n++)
+            for (var n = 0; n < items.Count; n++)
             {
                 ct.ThrowIfCancellationRequested();
-                var item = _items[changed[n]];
+                var planned = items[n];
                 try
                 {
-                    await exif.WriteOffsetAsync(item.Thumb.Entry.Path, Core.OffsetOf(item.Index), item.Info, item.IsVideo, ct);
-                    _services.TimeInfos.Invalidate(item.Thumb.Entry.Path);
+                    await exif.WriteMetadataChangesAsync(planned.Item.Thumb.Entry.Path, planned.Changes, ct);
+                    _services.TimeInfos.Invalidate(planned.Item.Thumb.Entry.Path);
                 }
                 catch (OperationCanceledException)
                 {
@@ -259,11 +327,11 @@ public sealed partial class TimezoneEditorViewModel : ViewModelBase, IDisposable
                 }
                 catch (Exception ex)
                 {
-                    failures.Add($"{item.Name}: {ex.Message}");
+                    failures.Add($"{planned.Name}: {ex.Message}");
                 }
 
-                Progress = (n + 1) * 100.0 / changed.Count;
-                Summary = $"Saving... {n + 1} / {changed.Count}";
+                Progress = (n + 1) * 100.0 / items.Count;
+                Summary = $"Saving... {n + 1} / {items.Count}";
             }
         }
         finally

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Photon.App.Services;
 
@@ -14,6 +15,8 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
     private readonly PanelViewModel _histogramPanel;
     private CancellationTokenSource? _cts;
     private ViewImage? _image;
+    private bool _thumbnailPreloadStarted;
+    public bool CurrentLoaded { get; private set; }
 
     [ObservableProperty] private VideoPlayerViewModel? _video;
     [ObservableProperty] private bool _isVideoBarVisible;
@@ -48,13 +51,16 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         _images = services.ViewImages;
         var preview = new PreviewModel(services, list);
         _infoPanel = new InfoPanelViewModel(list);
-        _exifPanel = new ExifPanelViewModel(list, services.ExifTool, () => services.Settings.ExifFavorites);
+        _exifPanel = new ExifPanelViewModel(list, services.ExifTool, () => services.Settings.ExifFavorites,
+            () => services.Settings.MetadataTimestampFormat, () => services.Settings.MetadataGpsFormat, services.RequestMap);
+        ((ExifPanelViewModel)_exifPanel).SetGpsFormatChanged(value => { services.Settings.MetadataGpsFormat = value; services.NotifyChanged(nameof(Photon.Core.Settings.AppSettings.MetadataGpsFormat)); });
         var histogram = new HistogramPanelViewModel(preview);
         _histogramPanel = histogram;
         preview.IsNeeded = () => histogram.IsActive;
         SidePanels = new PanelGroupViewModel([_infoPanel, _exifPanel, histogram]) { IsShown = false };
         SidePanels.Selected = _exifPanel;
         list.PropertyChanged += OnListChanged;
+        services.SettingsChanged += OnSettingChanged;
     }
 
     public ThumbnailListViewModel List { get; }
@@ -73,6 +79,14 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
 
     public event EventHandler? FileChanged;
 
+    private void OnSettingChanged(string key)
+    {
+        if (key is nameof(Photon.Core.Settings.AppSettings.ExifFavorites)
+            or nameof(Photon.Core.Settings.AppSettings.MetadataTimestampFormat)
+            or nameof(Photon.Core.Settings.AppSettings.MetadataGpsFormat))
+            ((ExifPanelViewModel)_exifPanel).RefreshFavorites();
+    }
+
     public int MaxDimension
     {
         get => _images.MaxDimension;
@@ -85,11 +99,31 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         if (!value) IsPanelPinned = false;
     }
 
-    public void ShowInfoPanel() => TogglePanel(_infoPanel);
+    public void EnterDualMonitorMode()
+    {
+        IsPanelVisible = false;
+        SidePanels.IsShown = false;
+    }
 
-    public void ShowExifPanel() => TogglePanel(_exifPanel);
+    public void ShowInfoPanel()
+    {
+        if (_services.IsDualMonitorActive) _services.RequestMainPanel("info");
+        else TogglePanel(_infoPanel);
+    }
 
-    public void ShowHistogramPanel() => TogglePanel(_histogramPanel);
+    public void ShowExifPanel()
+    {
+        if (_services.IsDualMonitorActive) _services.RequestMainPanel("exif");
+        else TogglePanel(_exifPanel);
+    }
+
+    public void ShowHistogramPanel()
+    {
+        if (_services.IsDualMonitorActive) _services.RequestMainPanel("histogram");
+        else TogglePanel(_histogramPanel);
+    }
+
+    public void MoveVertical(int direction) => List.MoveCurrent(direction * Math.Max(1, List.Columns), false);
 
     private void TogglePanel(PanelViewModel panel)
     {
@@ -123,6 +157,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
     public async Task LoadCurrentAsync()
     {
         _cts?.Cancel();
+        CurrentLoaded = false;
         var cts = _cts = new CancellationTokenSource();
         var item = List.CurrentItem;
         OnPropertyChanged(nameof(HudText));
@@ -132,6 +167,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         {
             SetVideo(null);
             SetImage(null);
+            CurrentLoaded = true;
             return;
         }
 
@@ -142,6 +178,8 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
             SetImage(null);
             SetVideo(new VideoPlayerViewModel(_services, item.Entry.Path));
             IsVideoBarVisible = true;
+            CurrentLoaded = true;
+            QueueNeighborAndThumbnailPreload();
             return;
         }
 
@@ -161,7 +199,8 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
             SetImage(image);
         }
 
-        Prefetch();
+        CurrentLoaded = true;
+        QueueNeighborAndThumbnailPreload();
     }
 
     public async Task LoadFullResolutionAsync()
@@ -186,7 +225,8 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         if (index < 0) return;
         var items = List.Items;
         var near = new List<Photon.Core.IO.FileEntry>();
-        foreach (var d in new[] { 0, 1, -1, 2, -2 })
+        var columns = Math.Max(1, List.Columns);
+        foreach (var d in new[] { 0, 1, -1, columns, -columns }.Distinct())
         {
             var i = index + d;
             if (i >= 0 && i < items.Count) near.Add(items[i].Entry);
@@ -194,6 +234,17 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
 
         _images.Trim(near.Select(e => e.Path).ToList());
         _images.Prefetch(near);
+    }
+
+    private void QueueNeighborAndThumbnailPreload()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            Prefetch();
+            if (_thumbnailPreloadStarted) return;
+            _thumbnailPreloadStarted = true;
+            List.StartBackgroundPreload();
+        }, DispatcherPriority.Background);
     }
 
     private void SetVideo(VideoPlayerViewModel? video)
@@ -217,6 +268,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        _services.SettingsChanged -= OnSettingChanged;
         _cts?.Cancel();
         List.PropertyChanged -= OnListChanged;
         SetVideo(null);

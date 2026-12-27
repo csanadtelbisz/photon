@@ -6,6 +6,7 @@
              x:DataType="vm:ThumbnailListViewModel"
              Focusable="True" FocusAdorner="{x:Null}" Background="Transparent">
   <Panel>
+    <Border x:Name="DropFrame" BorderBrush="Transparent" BorderThickness="0" IsHitTestVisible="False" />
     <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <ItemsRepeater x:Name="Repeater" Margin="6">
         <ItemsRepeater.ItemTemplate>
@@ -17,6 +18,9 @@
     </ScrollViewer>
     <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
                Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="20" />
+    <Canvas x:Name="DropOverlay" IsHitTestVisible="False">
+      <Border x:Name="OrderDropIndicator" Width="3" Background="{DynamicResource PhotonAccent}" IsVisible="False" />
+    </Canvas>
     <Popup x:Name="TipPopup" Placement="Pointer" VerticalOffset="22" HorizontalOffset="8" IsLightDismissEnabled="False">
       <Border Background="{DynamicResource PhotonPanelBg}" BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="1"
               CornerRadius="6" Padding="10,7" IsHitTestVisible="False">

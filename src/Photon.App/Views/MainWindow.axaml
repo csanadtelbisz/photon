@@ -9,9 +9,15 @@
     <Border DockPanel.Dock="Bottom" Padding="14,5" BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="0,1,0,0"
             Background="{DynamicResource PhotonPanelHeaderBg}">
       <Grid ColumnDefinitions="*,Auto,*">
-        <TextBlock Text="{Binding ActiveTab.CurrentText}" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="1" Text="{Binding ActiveTab.DirectoryText}" Classes="muted" HorizontalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="{Binding ActiveTab.SelectionText}" HorizontalAlignment="Right" />
+        <TextBlock Text="{Binding StatusFileText}" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsMapActive}">
+          <ProgressBar Width="28" Height="4" IsIndeterminate="True" IsVisible="{Binding MapCoordinatesLoading}" />
+          <TextBlock Text="{Binding MapCoordinateStatus}" Classes="muted" ToolTip.Tip="{Binding MapCoordinateTooltip}" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" IsVisible="{Binding !IsMapActive}">
+          <TextBlock Text="{Binding ActiveTab.DirectoryText}" Classes="muted" />
+          <TextBlock Text="{Binding ActiveTab.SelectionText}" />
+        </StackPanel>
       </Grid>
     </Border>
 
@@ -34,9 +40,11 @@
                 <PathIcon Data="{StaticResource IconTools}" Width="15" Height="15" />
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnToolsMenuOpening">
-                    <MenuItem Header="_Batch rename..." Click="OnBatchRename" />
-                    <MenuItem Header="_Synchronization..." Click="OnSynchronization" />
-                    <MenuItem Header="_Time zone editor..." Click="OnTimezoneEditor" />
+                    <MenuItem Header="_Batch rename" Click="OnBatchRename" />
+                    <MenuItem Header="_Synchronization" Click="OnSynchronization" />
+                    <MenuItem Header="_Time zone editor" Click="OnTimezoneEditor" />
+                    <MenuItem Header="_Map" Click="OnMap" />
+                    <MenuItem Header="Photo _diff viewer" Click="OnPhotoDiff" />
                     <Separator />
                     <MenuItem x:Name="PanelsMenu" Header="_Panels" />
                   </MenuFlyout>

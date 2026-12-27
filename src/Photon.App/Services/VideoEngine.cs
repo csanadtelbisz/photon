@@ -41,6 +41,7 @@ public sealed class VideoEngine : IDisposable
 
 #if WINDOWS
     private MediaPlayer? _player;
+    private MediaSource? _source;
     private ID3D11Device? _device;
     private ID3D11DeviceContext? _context;
     private ID3D11Texture2D? _texture;
@@ -106,7 +107,16 @@ public sealed class VideoEngine : IDisposable
         {
             var file = await global::Windows.Storage.StorageFile.GetFileFromPathAsync(path);
             var player = new MediaPlayer { IsVideoFrameServerEnabled = true, AutoPlay = false, Volume = volume, IsMuted = muted, IsLoopingEnabled = loop };
-            _player = player;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    player.Dispose();
+                    return;
+                }
+
+                _player = player;
+            }
             player.MediaOpened += OnMediaOpened;
             player.MediaFailed += (_, e) => Failed?.Invoke(e.ErrorMessage);
             player.MediaEnded += (_, _) =>
@@ -115,7 +125,8 @@ public sealed class VideoEngine : IDisposable
                 Dispatcher.UIThread.Post(() => Ended?.Invoke());
             };
             player.VideoFrameAvailable += OnFrameAvailable;
-            player.Source = MediaSource.CreateFromStorageFile(file);
+            _source = MediaSource.CreateFromStorageFile(file);
+            player.Source = _source;
         }
         catch (Exception ex)
         {
@@ -294,8 +305,12 @@ public sealed class VideoEngine : IDisposable
             player.VideoFrameAvailable -= OnFrameAvailable;
             player.MediaOpened -= OnMediaOpened;
             try { player.Pause(); } catch { }
+            try { player.Source = null; } catch { }
             player.Dispose();
         }
+
+        try { _source?.Dispose(); } catch { }
+        _source = null;
 
         lock (_gate)
         {

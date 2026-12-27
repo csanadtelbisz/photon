@@ -3,7 +3,10 @@
              xmlns:vm="using:Photon.App.ViewModels"
              xmlns:ctl="using:Photon.App.Controls"
              x:Class="Photon.App.Controls.FolderListView">
-  <ListBox x:Name="List" Background="Transparent" SelectionMode="Single"
+  <UserControl.Styles>
+    <Style Selector="TextBlock.drop-target"><Setter Property="Foreground" Value="{DynamicResource PhotonAccent}" /></Style>
+  </UserControl.Styles>
+  <ListBox x:Name="List" Background="Transparent" SelectionMode="Single" DragDrop.AllowDrop="True"
            ScrollViewer.VerticalScrollBarVisibility="Disabled"
            ctl:HotkeyContext.Name="favorites">
     <ListBox.ItemTemplate>
@@ -11,7 +14,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding Path}">
           <PathIcon Classes="small" Data="{StaticResource IconFolder}" Foreground="#D9A441" />
           <StackPanel>
-            <TextBlock Text="{Binding Name}" />
+            <TextBlock Text="{Binding Name}" Classes.drop-target="{Binding IsDropTarget}" />
             <TextBlock Text="{Binding Location}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </StackPanel>

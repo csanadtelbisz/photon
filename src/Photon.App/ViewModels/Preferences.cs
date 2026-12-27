@@ -21,6 +21,8 @@ public abstract class PreferenceItem : ViewModelBase
     public string Title { get; }
     public string Description { get; }
     public string Keywords { get; }
+    public string? HelpUrl { get; protected set; }
+    public bool HasHelpUrl => !string.IsNullOrEmpty(HelpUrl);
 
     public virtual bool Matches(string query) =>
         query.Length == 0 || new[] { Title, Description, Keywords, Category }.Any(s => s.Contains(query, StringComparison.OrdinalIgnoreCase));
@@ -113,13 +115,14 @@ public sealed partial class TextPreference : PreferenceItem
     [ObservableProperty] private string _value;
 
     public TextPreference(string category, string title, string description, string initial, Action<string> apply,
-        bool multiline = false, Func<string>? defaultValue = null, string keywords = "")
+        bool multiline = false, Func<string>? defaultValue = null, string keywords = "", string? helpUrl = null)
         : base(category, title, description, keywords)
     {
         _value = initial;
         _apply = apply;
         IsMultiline = multiline;
         HasReset = defaultValue is not null;
+        HelpUrl = helpUrl;
         ResetCommand = new RelayCommand(() => Value = defaultValue?.Invoke() ?? "");
     }
 

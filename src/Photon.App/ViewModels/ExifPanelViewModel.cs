@@ -8,6 +8,9 @@ public sealed partial class ExifPanelViewModel : CurrentFilePanelViewModel
 {
     private readonly ExifToolHolder _exif;
     private readonly Func<IReadOnlyList<string>> _favorites;
+    private readonly Func<string> _timestampFormat;
+    private readonly Func<string> _gpsFormat;
+    private readonly Action<string> _openMap;
     private IReadOnlyList<ExifTag> _tags = [];
     private bool _isVideo;
 
@@ -16,11 +19,15 @@ public sealed partial class ExifPanelViewModel : CurrentFilePanelViewModel
     [ObservableProperty] private string _filter = "";
     [ObservableProperty] private bool _showAll;
 
-    public ExifPanelViewModel(ICurrentFileSource source, ExifToolHolder exif, Func<IReadOnlyList<string>> favorites)
+    public ExifPanelViewModel(ICurrentFileSource source, ExifToolHolder exif, Func<IReadOnlyList<string>> favorites,
+        Func<string> timestampFormat, Func<string> gpsFormat, Action<string> openMap)
         : base("exif", "EXIF", source)
     {
         _exif = exif;
         _favorites = favorites;
+        _timestampFormat = timestampFormat;
+        _gpsFormat = gpsFormat;
+        _openMap = openMap;
         exif.Changed += (_, _) => MarkDirty();
     }
 
@@ -31,6 +38,22 @@ public sealed partial class ExifPanelViewModel : CurrentFilePanelViewModel
     public void ToggleShowAll() => ShowAll = !ShowAll;
 
     public void RefreshFavorites() => Rebuild();
+
+    public void ActivateGps(bool cycleFormat)
+    {
+        if (Current is not { } item) return;
+        if (cycleFormat)
+        {
+            var formats = MetadataValueFormatter.GpsFormats;
+            var index = Array.IndexOf(formats, _gpsFormat());
+            var next = formats[(index + 1 + formats.Length) % formats.Length];
+            _gpsFormatChanged?.Invoke(next);
+        }
+        else _openMap(item.Entry.Path);
+    }
+
+    private Action<string>? _gpsFormatChanged;
+    public void SetGpsFormatChanged(Action<string> callback) => _gpsFormatChanged = callback;
 
     protected override async Task LoadAsync(ThumbnailItemViewModel? item, CancellationToken ct)
     {
@@ -73,11 +96,8 @@ public sealed partial class ExifPanelViewModel : CurrentFilePanelViewModel
             return;
         }
 
-        var specs = _isVideo
-            ? _favorites().Select(s => s.StartsWith("Date taken=", StringComparison.Ordinal) ? "Date taken=CreationDate|" + s["Date taken=".Length..] : s)
-                .Concat(ExifFavorites.VideoDefaults)
-            : _favorites();
-        var favorites = ExifFavorites.Resolve(specs, _tags);
+        var specs = _isVideo ? _favorites().Concat(ExifFavorites.VideoDefaults) : _favorites();
+        var favorites = ExifFavorites.Resolve(specs, _tags, Format);
         if (favorites.Count == 0)
         {
             Rows = GroupedRows(_tags);
@@ -85,7 +105,7 @@ public sealed partial class ExifPanelViewModel : CurrentFilePanelViewModel
         }
 
         var rows = new List<KeyValueRow> { new("Favorites", "", IsHeader: true) };
-        rows.AddRange(favorites.Select(f => new KeyValueRow(f.Label, f.Value)));
+        rows.AddRange(favorites.Select(f => new KeyValueRow(f.Label, f.Value, IsGps: f.Label.Equals("GPS", StringComparison.OrdinalIgnoreCase))));
         rows.Add(new KeyValueRow(ShowAll ? "Show less" : "Show all", "", IsToggle: true, IsExpanded: ShowAll));
         if (ShowAll) rows.AddRange(GroupedRows(_tags));
         Rows = rows;
@@ -96,15 +116,17 @@ public sealed partial class ExifPanelViewModel : CurrentFilePanelViewModel
         || t.Value.Contains(filter, StringComparison.OrdinalIgnoreCase)
         || t.Group.Contains(filter, StringComparison.OrdinalIgnoreCase);
 
-    private static List<KeyValueRow> GroupedRows(IEnumerable<ExifTag> tags)
+    private List<KeyValueRow> GroupedRows(IEnumerable<ExifTag> tags)
     {
         var rows = new List<KeyValueRow>();
         foreach (var group in tags.GroupBy(t => t.Group))
         {
             rows.Add(new KeyValueRow(group.Key, "", IsHeader: true));
-            rows.AddRange(group.Select(t => new KeyValueRow(t.Name, t.Value)));
+            rows.AddRange(group.Select(t => new KeyValueRow(t.Name, Format(t), IsGps: t.Name.Equals("GPSPosition", StringComparison.OrdinalIgnoreCase))));
         }
 
         return rows;
     }
+
+    private string Format(ExifTag tag) => MetadataValueFormatter.FormatTag(tag, _timestampFormat(), _gpsFormat());
 }

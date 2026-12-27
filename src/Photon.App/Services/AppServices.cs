@@ -26,11 +26,21 @@ public sealed class AppServices
     public HotkeyService Hotkeys { get; }
     public ExifToolHolder ExifTool { get; }
     public double DisplayScaling { get; set; } = 1;
+
+    public bool MainWindowOpen { get; set; } = true;
+
+    /// <summary>Dual monitor mode only applies while the main window exists to show the panels.</summary>
+    public bool IsDualMonitorActive => Settings.DualMonitorMode && MainWindowOpen;
     public ViewImageService ViewImages { get; } = new();
     public TimeInfoService TimeInfos { get; }
     public ViewModels.VideoPlayerViewModel? ActiveVideo { get; set; }
 
     public event Action<string>? SettingsChanged;
+    public event Action<string>? MainPanelRequested;
+    public event Action<string>? MapRequested;
+    public event Action<string>? MapPhotoSelected;
+    public event Action<string>? MapPhotoOpened;
+    public event Action? MapPhotoDeselected;
 
     public void NotifyChanged(string key)
     {
@@ -38,6 +48,12 @@ public sealed class AppServices
         ApplySettings();
         SettingsChanged?.Invoke(key);
     }
+
+    public void RequestMainPanel(string panelId) => MainPanelRequested?.Invoke(panelId);
+    public void RequestMap(string path) => MapRequested?.Invoke(path);
+    public void SelectMapPhoto(string path) => MapPhotoSelected?.Invoke(path);
+    public void OpenMapPhoto(string path) => MapPhotoOpened?.Invoke(path);
+    public void DeselectMapPhoto() => MapPhotoDeselected?.Invoke();
 
     public void ApplySettings()
     {

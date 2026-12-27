@@ -45,8 +45,8 @@ public static class ImageDecoder
         using var img = maxDimension > 0
             ? Image.ThumbnailBuffer(data, maxDimension, height: maxDimension, size: Enums.Size.Down)
             : Image.NewFromBuffer(data);
-        using var rgba = ToRgba(img);
-        return new RawImage(rgba.WriteToMemory<byte>(), rgba.Width, rgba.Height, sourceWidth, sourceHeight);
+        var (pixels, width, height) = ToRgbaPixels(img);
+        return new RawImage(pixels, width, height, sourceWidth, sourceHeight);
     }
 
     private static bool IsHeif(string path) =>
@@ -58,38 +58,51 @@ public static class ImageDecoder
         using (var header = Image.NewFromFile(path))
             (sourceW, sourceH) = Oriented(header);
 
-        var img = maxDimension > 0
+        using var source = maxDimension > 0 ? null : Image.NewFromFile(path);
+        using var img = maxDimension > 0
             ? Image.Thumbnail(path, maxDimension, maxDimension, Enums.Size.Down)
-            : Image.NewFromFile(path).Autorot();
+            : source!.Autorot();
 
-        using (img)
-        {
-            using var rgba = ToRgba(img);
-            return new RawImage(rgba.WriteToMemory<byte>(), rgba.Width, rgba.Height, sourceW, sourceH);
-        }
+        var (pixels, width, height) = ToRgbaPixels(img);
+        return new RawImage(pixels, width, height, sourceW, sourceH);
     }
 
-    private static Image ToRgba(Image img)
+    /// <summary>Writes the image as RGBA bytes and disposes every intermediate, so no file handle waits for the garbage collector.</summary>
+    private static (byte[] Pixels, int Width, int Height) ToRgbaPixels(Image img)
     {
         var current = img;
-        if (current.Contains("icc-profile-data") && current.Interpretation != Enums.Interpretation.Cmyk)
+        var created = new List<Image>();
+        try
         {
-            try { current = current.IccTransform("srgb", embedded: true); }
-            catch { current = img; }
+            if (current.Contains("icc-profile-data") && current.Interpretation != Enums.Interpretation.Cmyk)
+            {
+                try { current = Track(current.IccTransform("srgb", embedded: true)); }
+                catch { current = img; }
+            }
+
+            if (current.Interpretation != Enums.Interpretation.Srgb)
+                current = Track(current.Colourspace(Enums.Interpretation.Srgb));
+
+            if (current.Format != Enums.BandFormat.Uchar)
+                current = Track(current.Cast(Enums.BandFormat.Uchar));
+
+            if (current.Bands == 3)
+                current = Track(current.Bandjoin(255));
+            else if (current.Bands > 4)
+                current = Track(current.ExtractBand(0, 4));
+
+            return (current.WriteToMemory<byte>(), current.Width, current.Height);
+        }
+        finally
+        {
+            foreach (var image in created) image.Dispose();
         }
 
-        if (current.Interpretation != Enums.Interpretation.Srgb)
-            current = current.Colourspace(Enums.Interpretation.Srgb);
-
-        if (current.Format != Enums.BandFormat.Uchar)
-            current = current.Cast(Enums.BandFormat.Uchar);
-
-        if (current.Bands == 3)
-            current = current.Bandjoin(255);
-        else if (current.Bands > 4)
-            current = current.ExtractBand(0, 4);
-
-        return current;
+        Image Track(Image next)
+        {
+            created.Add(next);
+            return next;
+        }
     }
 
     private static (int, int) Oriented(Image img)

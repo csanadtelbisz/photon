@@ -11,6 +11,7 @@ public sealed partial class FolderNodeViewModel : ViewModelBase
 
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private bool _isDropTarget;
 
     public FolderNodeViewModel(string path, string name, bool isDrive, bool hasChildren, FolderNodeViewModel? parent)
     {

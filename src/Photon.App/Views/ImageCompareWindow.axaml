@@ -1,39 +1,59 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ctl="using:Photon.App.Controls"
+        xmlns:vm="using:Photon.App.ViewModels"
         x:Class="Photon.App.Views.ImageCompareWindow"
+        x:DataType="vm:PhotoDiffViewModel"
         Icon="avares://Photon/Assets/icon.png"
-        Title="Compare images"
+        Title="Photo diff viewer"
         Width="1400" Height="800" MinWidth="700" MinHeight="400"
         Background="#111111" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="Auto,*">
     <Border Padding="10,6" Background="{DynamicResource PhotonPanelBg}">
-      <Grid ColumnDefinitions="*,Auto,*">
-        <TextBlock x:Name="LeftTitle" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" />
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox x:Name="LeftPathBox" Text="{Binding Left.PathText, Mode=TwoWay}" KeyDown="OnLeftPathKeyDown"
+                   VerticalAlignment="Center" ToolTip.Tip="Enter a photo file or folder path" />
+          <Button x:Name="LeftRemoveButton" Grid.Column="1" Classes="icon" Content="×" Click="OnLeftRemove"
+                  ToolTip.Tip="Remove photo and show its folder" IsVisible="{Binding Left.HasPhoto}" />
+        </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0">
           <Button Content="Fit" Click="OnFit" />
           <Button Content="100%" Click="OnActual" />
           <TextBlock x:Name="ZoomText" Classes="muted" VerticalAlignment="Center" MinWidth="48" />
         </StackPanel>
-        <TextBlock x:Name="RightTitle" Grid.Column="2" FontWeight="SemiBold" HorizontalAlignment="Center"
-                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Grid Grid.Column="2" ColumnDefinitions="*,Auto">
+          <TextBox x:Name="RightPathBox" Text="{Binding Right.PathText, Mode=TwoWay}" KeyDown="OnRightPathKeyDown"
+                   VerticalAlignment="Center" ToolTip.Tip="Enter a photo file or folder path" />
+          <Button x:Name="RightRemoveButton" Grid.Column="1" Classes="icon" Content="×" Click="OnRightRemove"
+                  ToolTip.Tip="Remove photo and show its folder" IsVisible="{Binding Right.HasPhoto}" />
+        </Grid>
       </Grid>
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,2,*">
-      <Panel ClipToBounds="True">
-        <ctl:ZoomPanControl x:Name="LeftZoom" />
-        <TextBlock x:Name="LeftMessage" Foreground="#AAAAAA" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   IsHitTestVisible="False" />
-      </Panel>
+      <Grid>
+        <Panel ClipToBounds="True">
+          <ctl:ZoomPanControl x:Name="LeftZoom" IsVisible="{Binding Left.HasPhoto}" />
+          <Grid x:Name="LeftChooser" RowDefinitions="Auto,*" IsVisible="{Binding !Left.HasPhoto}">
+            <TextBlock x:Name="LeftMessage" Text="{Binding Left.EmptyMessage}" Foreground="#AAAAAA" Margin="10"
+                       HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="500" />
+            <ctl:ThumbnailView x:Name="LeftThumbs" Grid.Row="1" IsCompactGrid="True" DataContext="{Binding Left.Thumbnails}" />
+          </Grid>
+        </Panel>
+      </Grid>
       <Border Grid.Column="1" Background="{DynamicResource PhotonBorder}" />
-      <Panel Grid.Column="2" ClipToBounds="True">
-        <ctl:ZoomPanControl x:Name="RightZoom" />
-        <TextBlock x:Name="RightMessage" Foreground="#AAAAAA" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   IsHitTestVisible="False" />
-      </Panel>
+      <Grid Grid.Column="2">
+        <Panel ClipToBounds="True">
+          <ctl:ZoomPanControl x:Name="RightZoom" IsVisible="{Binding Right.HasPhoto}" />
+          <Grid x:Name="RightChooser" RowDefinitions="Auto,*" IsVisible="{Binding !Right.HasPhoto}">
+            <TextBlock x:Name="RightMessage" Text="{Binding Right.EmptyMessage}" Foreground="#AAAAAA" Margin="10"
+                       HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="500" />
+            <ctl:ThumbnailView x:Name="RightThumbs" Grid.Row="1" IsCompactGrid="True" DataContext="{Binding Right.Thumbnails}" />
+          </Grid>
+        </Panel>
+      </Grid>
     </Grid>
   </Grid>
 </Window>

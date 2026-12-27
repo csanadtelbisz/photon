@@ -22,6 +22,8 @@ public sealed partial class ThumbnailItemViewModel : ViewModelBase
     [ObservableProperty] private int? _height;
     [ObservableProperty] private TimeSpan? _duration;
     [ObservableProperty] private TimeInfo? _time;
+    [ObservableProperty] private bool _isDropTarget;
+    [ObservableProperty] private bool _isTagged;
 
     public ThumbnailItemViewModel(FileEntry entry, ThumbnailService thumbnails, bool isFolder = false)
     {
@@ -32,6 +34,7 @@ public sealed partial class ThumbnailItemViewModel : ViewModelBase
 
     public FileEntry Entry { get; }
     public string Name => Entry.Name;
+    public string? ContentHash { get; internal set; }
     public bool IsFolder { get; }
     public string FormatLabel => IsFolder ? "Folder" : ImageFormats.Label(Entry.Extension);
     public bool IsVideo => !IsFolder && ImageFormats.IsVideo(Entry.Extension);

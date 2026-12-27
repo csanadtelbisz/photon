@@ -19,6 +19,9 @@ public partial class FullScreenWindow : Window
 
     private readonly FullScreenViewModel? _vm;
     private readonly AppServices? _services;
+    private bool _exitAppOnEscape;
+    private Action? _returnToMain;
+    private Action? _exitApplication;
     private readonly DispatcherTimer _barTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
 
     public FullScreenWindow()
@@ -26,7 +29,7 @@ public partial class FullScreenWindow : Window
         InitializeComponent();
     }
 
-    public FullScreenWindow(FullScreenViewModel vm, AppServices services, Window owner, Action<bool>? openChanged = null)
+    public FullScreenWindow(FullScreenViewModel vm, AppServices services, Window? owner, Action<bool>? openChanged = null)
         : this()
     {
         _vm = vm;
@@ -36,7 +39,8 @@ public partial class FullScreenWindow : Window
         _barTimer.Tick += OnBarTimer;
         SizeChanged += (_, e) => VideoBarHost.Width = Math.Max(320, e.NewSize.Width * 0.8);
 
-        Position = owner.Position;
+        if (owner is not null) Position = owner.Position;
+        WindowState = WindowState.FullScreen;
         RegisterCommands();
 
         AddHandler(KeyDownEvent, OnKeyDownTunnel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -60,7 +64,7 @@ public partial class FullScreenWindow : Window
             if (screen is not null)
                 vm.MaxDimension = Math.Max(2048, Math.Max(screen.Bounds.Width, screen.Bounds.Height));
             Zoom.Focus();
-            await vm.LoadCurrentAsync();
+            if (!vm.CurrentLoaded) await vm.LoadCurrentAsync();
         };
 
         Closed += (_, _) =>
@@ -95,12 +99,55 @@ public partial class FullScreenWindow : Window
         h.Register(Commands.ViewerShowInfo, c, () => _vm!.ShowInfoPanel());
         h.Register(Commands.ViewerShowExif, c, () => _vm!.ShowExifPanel());
         h.Register(Commands.ViewerShowHistogram, c, () => _vm!.ShowHistogramPanel());
-        h.Register(Commands.ViewerClose, c, Close);
+        h.Register(Commands.ToggleDualMonitor, c, () =>
+        {
+            _services!.Settings.DualMonitorMode = !_services.Settings.DualMonitorMode;
+            _services.NotifyChanged(nameof(Photon.Core.Settings.AppSettings.DualMonitorMode));
+        });
+        h.Register(Commands.ViewerClose, c, () =>
+        {
+            if (_services!.Settings.DualMonitorMode)
+            {
+                _services.Settings.DualMonitorMode = false;
+                _services.NotifyChanged(nameof(Photon.Core.Settings.AppSettings.DualMonitorMode));
+                Close();
+            }
+            else Close();
+        });
+    }
+
+    public void EnterDualMonitorMode() => _vm?.EnterDualMonitorMode();
+
+    public void SetLaunchFileMode(Action returnToMain, Action exitApplication)
+    {
+        _exitAppOnEscape = true;
+        _returnToMain = returnToMain;
+        _exitApplication = exitApplication;
     }
 
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (_vm is null || FocusManager?.GetFocusedElement() is TextBox) return;
+        if (_exitAppOnEscape && e.Key == Key.Escape)
+        {
+            _exitApplication?.Invoke();
+            e.Handled = true;
+            return;
+        }
+        if (_exitAppOnEscape && e.Key == Key.F)
+        {
+            _returnToMain?.Invoke();
+            Close();
+            e.Handled = true;
+            return;
+        }
+        if (_services!.IsDualMonitorActive && (e.Key is Key.Up or Key.Down))
+        {
+            _vm.MoveVertical(e.Key == Key.Up ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
+
         if (_vm.IsVideo) _services!.Hotkeys.TryHandle(e, Contexts.Video, Contexts.FullScreen);
         else _services!.Hotkeys.TryHandle(e, Contexts.FullScreen);
     }
@@ -128,7 +175,11 @@ public partial class FullScreenWindow : Window
             _vm.IsStripVisible = false;
         }
 
-        if (!_vm.IsPanelVisible)
+        if (_services!.IsDualMonitorActive)
+        {
+            if (_vm.IsPanelVisible) _vm.EnterDualMonitorMode();
+        }
+        else if (!_vm.IsPanelVisible)
         {
             if (p.X >= Bounds.Width - PanelTriggerWidth) _vm.IsPanelVisible = true;
         }

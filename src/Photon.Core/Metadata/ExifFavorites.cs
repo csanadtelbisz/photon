@@ -8,7 +8,8 @@ public static class ExifFavorites
 {
     public static readonly string[] Defaults =
     [
-        "Date taken=DateTimeOriginal+OffsetTimeOriginal|CreateDate+OffsetTimeDigitized|DateTimeCreated|SubSecDateTimeOriginal",
+        "File name=FileName",
+        "Date taken=DateTimeOriginal+OffsetTimeOriginal|Keys:CreationDate|CreationDate|QuickTime:CreateDate+OffsetTimeDigitized|CreateDate+OffsetTimeDigitized|DateTimeCreated|SubSecDateTimeOriginal",
         "GPS=GPSPosition|GPSLatitude+GPSLongitude",
         "Make=Make",
         "Model=Model",
@@ -33,11 +34,17 @@ public static class ExifFavorites
         "Audio=AudioFormat",
     ];
 
-    public static IReadOnlyList<(string Label, string Value)> Resolve(IEnumerable<string> specs, IReadOnlyList<ExifTag> tags)
+    public static IReadOnlyList<(string Label, string Value)> Resolve(IEnumerable<string> specs, IReadOnlyList<ExifTag> tags,
+        Func<ExifTag, string>? format = null)
     {
         var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in tags)
-            if (t.Value.Length > 0) byName.TryAdd(t.Name, t.Value);
+        {
+            if (t.Value.Length == 0) continue;
+            var value = format?.Invoke(t) ?? t.Value;
+            byName.TryAdd(t.Name, value);
+            byName.TryAdd($"{t.Group}:{t.Name}", value);
+        }
 
         var result = new List<(string, string)>();
         foreach (var spec in specs)
@@ -50,7 +57,9 @@ public static class ExifFavorites
                 var parts = alternative.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (parts.Length == 0 || !byName.TryGetValue(parts[0], out var first)) continue;
 
-                var value = string.Join(" ", new[] { first }.Concat(parts.Skip(1).Where(byName.ContainsKey).Select(p => byName[p])));
+                var separator = parts.Length == 2 && parts[0].Contains("Latitude", StringComparison.OrdinalIgnoreCase)
+                    && parts[1].Contains("Longitude", StringComparison.OrdinalIgnoreCase) ? ", " : " ";
+                var value = string.Join(separator, new[] { first }.Concat(parts.Skip(1).Where(byName.ContainsKey).Select(p => byName[p])));
                 result.Add((label, value));
                 break;
             }

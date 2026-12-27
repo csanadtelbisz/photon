@@ -23,6 +23,10 @@
     <Style Selector="Border.tab.selected TextBlock.title">
       <Setter Property="Foreground" Value="{DynamicResource PhotonText}" />
     </Style>
+    <Style Selector="Border.tab.drop-target">
+      <Setter Property="Background" Value="{DynamicResource PhotonSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PhotonAccent}" />
+    </Style>
   </UserControl.Styles>
   <DockPanel>
     <Border DockPanel.Dock="Top" Background="{DynamicResource PhotonPanelHeaderBg}" CornerRadius="7,7,0,0"
@@ -39,8 +43,8 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:TabItemViewModel">
               <Border Classes="tab" Classes.selected="{Binding IsSelected}"
-                      ToolTip.Tip="{Binding Tooltip}"
-                      PointerPressed="OnHeaderPressed">
+                      ToolTip.Tip="{Binding Tooltip}" DragDrop.AllowDrop="True"
+                      PointerPressed="OnHeaderPressed" Loaded="OnTabHeaderLoaded">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <TextBlock Classes="title" Text="{Binding Title}" VerticalAlignment="Center" MaxWidth="220"
                              TextTrimming="CharacterEllipsis" />

@@ -38,6 +38,7 @@
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
                 <TextBox Text="{Binding Value, Mode=TwoWay}" AcceptsReturn="{Binding IsMultiline}" MinHeight="{Binding IsMultiline, Converter={x:Static ctl:PreferenceConverters.MultilineHeight}}" />
+                <HyperlinkButton Content="Timestamp template format help" NavigateUri="{Binding HelpUrl}" IsVisible="{Binding HasHelpUrl}" HorizontalAlignment="Left" />
                 <Button Content="Reset to defaults" Command="{Binding ResetCommand}" IsVisible="{Binding HasReset}" HorizontalAlignment="Left" />
               </StackPanel>
             </DataTemplate>

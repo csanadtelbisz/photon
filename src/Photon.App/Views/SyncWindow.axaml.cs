@@ -99,7 +99,8 @@ public partial class SyncWindow : Window
 
     private void OnCompareImage(object? sender, RoutedEventArgs e)
     {
-        if (Row(sender) is { Left: { } l, Right: { } r }) new ImageCompareWindow(l, r).Show(this);
+        if (_services is not null && Row(sender) is { Left: { } l, Right: { } r })
+            new ImageCompareWindow(_services, l, r, Path.GetDirectoryName(l.Path)).Show(this);
     }
 
     private async void OnCompareMetadata(object? sender, RoutedEventArgs e)

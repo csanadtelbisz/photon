@@ -9,6 +9,7 @@ public static class Contexts
     public const string Folders = "folders";
     public const string Favorites = "favorites";
     public const string Thumbnails = "thumbnails";
+    public const string Map = "map";
     public const string FullScreen = "fullscreen";
     public const string Video = "video";
 }
@@ -17,14 +18,23 @@ public static class Commands
 {
     public const string RenameFolder = "folder.rename";
     public const string RenameFile = "file.rename";
+    public const string DeleteFiles = "file.delete";
+    public const string CopyFiles = "file.copy";
+    public const string PasteFiles = "file.paste";
+    public const string HistoryBack = "history.back";
+    public const string HistoryForward = "history.forward";
     public const string Refresh = "view.refresh";
     public const string OpenViewer = "view.fullscreen";
+    public const string ToggleDualMonitor = "view.dualMonitor";
+    public const string PanelPreview = "panel.preview";
     public const string SelectAll = "selection.all";
     public const string NewTab = "tab.new";
     public const string CloseTab = "tab.close";
     public const string NextTab = "tab.next";
     public const string PrevTab = "tab.prev";
     public const string ParentFolder = "folder.up";
+    public const string ToggleTag = "file.toggleTag";
+    public const string FocusCurrentFolder = "folder.focusCurrent";
     public const string ViewerNext = "viewer.next";
     public const string ViewerPrev = "viewer.prev";
     public const string ViewerFirst = "viewer.first";
@@ -59,14 +69,23 @@ public sealed class HotkeyService
     {
         [Commands.RenameFolder] = "Rename folder",
         [Commands.RenameFile] = "Rename file",
+        [Commands.DeleteFiles] = "Delete selected files",
+        [Commands.CopyFiles] = "Copy selected files",
+        [Commands.PasteFiles] = "Paste files into current folder",
+        [Commands.HistoryBack] = "Go back in application history",
+        [Commands.HistoryForward] = "Go forward in application history",
         [Commands.Refresh] = "Refresh",
         [Commands.OpenViewer] = "Open full screen viewer",
+        [Commands.ToggleDualMonitor] = "Toggle dual monitor mode",
+        [Commands.PanelPreview] = "Show Preview panel",
         [Commands.SelectAll] = "Select all",
         [Commands.NewTab] = "New tab",
         [Commands.CloseTab] = "Close tab",
         [Commands.NextTab] = "Next tab",
         [Commands.PrevTab] = "Previous tab",
         [Commands.ParentFolder] = "Go to parent folder",
+        [Commands.ToggleTag] = "Tag or untag selected photo",
+        [Commands.FocusCurrentFolder] = "Focus current folder in folder tree",
         [Commands.ViewerNext] = "Viewer: next image",
         [Commands.ViewerPrev] = "Viewer: previous image",
         [Commands.ViewerFirst] = "Viewer: first image",
@@ -106,6 +125,7 @@ public sealed class HotkeyService
         Contexts.Folders => "Folder tree",
         Contexts.Favorites => "Favorites",
         Contexts.Thumbnails => "Thumbnails",
+        Contexts.Map => "Map",
         Contexts.FullScreen => "Full screen",
         Contexts.Video => "Video player",
         _ => context,
@@ -119,15 +139,25 @@ public sealed class HotkeyService
         (Commands.RenameFolder, "F2", Contexts.Folders),
         (Commands.RenameFolder, "F2", Contexts.Favorites),
         (Commands.RenameFile, "F2", Contexts.Thumbnails),
+        (Commands.DeleteFiles, "Delete", Contexts.Thumbnails),
+        (Commands.CopyFiles, "Ctrl+C", Contexts.Thumbnails),
+        (Commands.PasteFiles, "Ctrl+V", Contexts.Thumbnails),
         (Commands.Refresh, "F5", Contexts.Global),
         (Commands.OpenViewer, "F", Contexts.Thumbnails),
         (Commands.OpenViewer, "Enter", Contexts.Thumbnails),
+        (Commands.OpenViewer, "F", Contexts.Map),
+        (Commands.OpenViewer, "Enter", Contexts.Map),
+        (Commands.ToggleDualMonitor, "Ctrl+Shift+D", Contexts.Thumbnails),
+        (Commands.ToggleDualMonitor, "Ctrl+Shift+D", Contexts.FullScreen),
         (Commands.SelectAll, "Ctrl+A", Contexts.Thumbnails),
         (Commands.NewTab, "Ctrl+T", Contexts.Global),
         (Commands.CloseTab, "Ctrl+W", Contexts.Global),
         (Commands.NextTab, "Ctrl+Tab", Contexts.Global),
         (Commands.PrevTab, "Ctrl+Shift+Tab", Contexts.Global),
         (Commands.ParentFolder, "Alt+Up", Contexts.Global),
+        (Commands.ParentFolder, "Back", Contexts.Global),
+        (Commands.ToggleTag, "Q", Contexts.Thumbnails),
+        (Commands.FocusCurrentFolder, "Alt+D1", Contexts.Thumbnails),
         (Commands.ViewerNext, "Right", Contexts.FullScreen),
         (Commands.ViewerNext, "PageDown", Contexts.FullScreen),
         (Commands.ViewerNext, "Space", Contexts.FullScreen),
@@ -153,10 +183,17 @@ public sealed class HotkeyService
         (Commands.PanelInfo, "I", Contexts.Thumbnails),
         (Commands.PanelExif, "E", Contexts.Thumbnails),
         (Commands.PanelHistogram, "H", Contexts.Thumbnails),
+        (Commands.PanelPreview, "P", Contexts.Thumbnails),
+        (Commands.PanelInfo, "I", Contexts.Map),
+        (Commands.PanelExif, "E", Contexts.Map),
+        (Commands.PanelHistogram, "H", Contexts.Map),
+        (Commands.PanelPreview, "P", Contexts.Map),
         (Commands.VideoPlayPause, "Space", Contexts.Video),
         (Commands.VideoPlayPause, "Space", Contexts.Thumbnails),
-        (Commands.VideoSeekBack, "Alt+Left", Contexts.Video),
-        (Commands.VideoSeekForward, "Alt+Right", Contexts.Video),
+        (Commands.HistoryBack, "Alt+Left", Contexts.Global),
+        (Commands.HistoryForward, "Alt+Right", Contexts.Global),
+        (Commands.VideoSeekBack, "Ctrl+Left", Contexts.Video),
+        (Commands.VideoSeekForward, "Ctrl+Right", Contexts.Video),
         (Commands.VideoStepBack, "OemComma", Contexts.Video),
         (Commands.VideoStepBack, "symbol:,", Contexts.Video),
         (Commands.VideoStepForward, "OemPeriod", Contexts.Video),
@@ -232,7 +269,7 @@ public sealed class HotkeyService
             else
                 _bindings.Add(new Binding(command, context, KeyGesture.Parse(gesture), null, gesture));
         }
-        catch (FormatException)
+        catch (Exception e) when (e is FormatException or ArgumentException)
         {
         }
     }

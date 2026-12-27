@@ -10,6 +10,7 @@ public partial class ThumbnailTile : UserControl
     private ThumbnailItemViewModel? _attached;
     private bool _active;
     private bool _compact;
+    private bool _compactGrid;
 
     public ThumbnailTile()
     {
@@ -17,13 +18,14 @@ public partial class ThumbnailTile : UserControl
         ApplyCompact(false);
     }
 
-    public void ApplyCompact(bool compact)
+    public void ApplyCompact(bool compact, bool compactGrid = false)
     {
         _compact = compact;
-        ThumbBox.Width = compact ? ThumbnailMetrics.StripThumbWidth : ThumbnailMetrics.ThumbWidth;
-        ThumbBox.Height = compact ? ThumbnailMetrics.StripThumbHeight : ThumbnailMetrics.ThumbHeight;
-        InfoRow.IsVisible = !compact;
-        Width = compact ? ThumbnailMetrics.StripTileWidth : ThumbnailMetrics.TileWidth;
+        _compactGrid = compactGrid;
+        ThumbBox.Width = compact ? ThumbnailMetrics.StripThumbWidth : compactGrid ? ThumbnailMetrics.CompactThumbWidth : ThumbnailMetrics.ThumbWidth;
+        ThumbBox.Height = compact ? ThumbnailMetrics.StripThumbHeight : compactGrid ? ThumbnailMetrics.CompactThumbHeight : ThumbnailMetrics.ThumbHeight;
+        InfoRow.IsVisible = !compact && !compactGrid;
+        Width = compact ? ThumbnailMetrics.StripTileWidth : compactGrid ? ThumbnailMetrics.CompactTileWidth : ThumbnailMetrics.TileWidth;
         Height = double.NaN;
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
     }
@@ -60,7 +62,7 @@ public partial class ThumbnailTile : UserControl
         Sync();
     }
 
-    private void OnMetricsChanged() => ApplyCompact(_compact);
+    private void OnMetricsChanged() => ApplyCompact(_compact, _compactGrid);
 
     private void Sync()
     {

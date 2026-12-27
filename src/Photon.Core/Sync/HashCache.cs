@@ -38,7 +38,7 @@ public sealed class HashCache
     private static byte[] ComputeContentHash(string path)
     {
         using var sha = SHA256.Create();
-        using var stream = File.OpenRead(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return sha.ComputeHash(stream);
     }
 }

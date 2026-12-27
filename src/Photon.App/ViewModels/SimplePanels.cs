@@ -40,7 +40,20 @@ public sealed class FoldersPanelViewModel : PanelViewModel
     public FolderTreeViewModel Tree { get; }
 }
 
-public sealed record FolderRow(string Path, string Name, string Location);
+public sealed partial class FolderRow : ViewModelBase
+{
+    public FolderRow(string path, string name, string location)
+    {
+        Path = path;
+        Name = name;
+        Location = location;
+    }
+
+    public string Path { get; }
+    public string Name { get; }
+    public string Location { get; }
+    [ObservableProperty] private bool _isDropTarget;
+}
 
 public sealed partial class FavoritesPanelViewModel : PanelViewModel
 {
