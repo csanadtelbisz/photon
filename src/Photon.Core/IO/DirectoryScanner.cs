@@ -11,10 +11,17 @@ public static class DirectoryScanner
         AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
     };
 
-    public static List<FileEntry> ScanFiles(string directory, CancellationToken ct = default)
+    private static readonly EnumerationOptions RecursiveOptions = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+    };
+
+    public static List<FileEntry> ScanFiles(string directory, CancellationToken ct = default, bool recursive = false)
     {
         var result = new List<FileEntry>();
-        foreach (var f in new DirectoryInfo(directory).EnumerateFiles("*", Options))
+        foreach (var f in new DirectoryInfo(directory).EnumerateFiles("*", recursive ? RecursiveOptions : Options))
         {
             ct.ThrowIfCancellationRequested();
             if (!ImageFormats.IsSupported(f.Extension)) continue;

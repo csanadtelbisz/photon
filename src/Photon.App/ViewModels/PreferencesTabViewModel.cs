@@ -69,6 +69,11 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
             new NumberPreference("Thumbnails", "Tooltip delay", "Milliseconds the mouse must rest on a thumbnail before its tooltip shows. Use -1 to turn tooltips off.", s.TooltipDelayMs, -1, 5000, 50,
                 v => { s.TooltipDelayMs = (int)v; Changed(nameof(s.TooltipDelayMs)); }),
 
+            new NumberPreference("Full screen", "Photos to preload", "How many photos before and after the current one are loaded in full resolution ahead of time. 0 turns preloading off.", s.ViewerPreloadCount, 0, 20, 1,
+                v => { s.ViewerPreloadCount = (int)v; Changed(nameof(s.ViewerPreloadCount)); }),
+            new NumberPreference("Full screen", "Photos to keep in memory", "How many recently viewed photos stay decoded in memory. The current photo and all preloaded photos are always kept.", s.ViewerKeepCount, 1, 100, 1,
+                v => { s.ViewerKeepCount = (int)v; Changed(nameof(s.ViewerKeepCount)); }),
+
             new ChoicePreference("Browsing", "Default sort order", "Sort field for thumbnail views.", Enum.GetNames<SortField>(), s.SortField.ToString(),
                 v => { s.SortField = Enum.Parse<SortField>(v); Changed(nameof(s.SortField)); }),
             new BoolPreference("Browsing", "Sort ascending", "Ascending (A-Z, oldest first, smallest first) when on.", s.SortAscending,

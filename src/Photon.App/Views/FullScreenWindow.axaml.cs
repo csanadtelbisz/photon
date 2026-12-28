@@ -56,6 +56,7 @@ public partial class FullScreenWindow : Window
         Zoom.ViewChanged += (_, _) => vm.ZoomPercent = Zoom.ZoomPercent;
         Zoom.HigherResolutionNeeded += async (_, _) => await vm.LoadFullResolutionAsync();
         vm.FileChanged += (_, _) => Zoom.ResetView();
+        vm.Emptied += (_, _) => Close();
 
         Opened += async (_, _) =>
         {
@@ -87,6 +88,27 @@ public partial class FullScreenWindow : Window
     {
         var h = _services!.Hotkeys;
         var c = Contexts.FullScreen;
+        h.Register(Commands.ToggleTag, c, () =>
+        {
+            if (!_vm!.IsFolderList || _vm.List.CurrentItem is not { IsFolder: false } item) return false;
+            _ = _vm.List.ToggleTagAsync(item, singleItem: true);
+            return true;
+        });
+        h.Register(Commands.DeleteFiles, c, () =>
+        {
+            _ = _vm!.DeleteCurrentAsync();
+            return true;
+        });
+        h.Register(Commands.RenameFile, c, () =>
+        {
+            _ = _vm!.RenameCurrentAsync();
+            return true;
+        });
+        h.Register(Commands.CopyFiles, c, () =>
+        {
+            _vm!.CopyCurrent();
+            return true;
+        });
         h.Register(Commands.ViewerNext, c, () => _vm!.Next());
         h.Register(Commands.ViewerPrev, c, () => _vm!.Previous());
         h.Register(Commands.ViewerFirst, c, () => _vm!.First());

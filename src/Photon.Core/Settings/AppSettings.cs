@@ -42,6 +42,8 @@ public sealed class AppSettings
     public int ThumbnailHeight { get; set; } = 180;
     public int ThumbnailCacheMb { get; set; } = 512;
     public bool PreloadThumbnails { get; set; } = true;
+    public int ViewerPreloadCount { get; set; } = 2;
+    public int ViewerKeepCount { get; set; } = 5;
     public int TooltipDelayMs { get; set; } = 300;
     public bool AutoStartVideos { get; set; }
     public bool LoopVideos { get; set; }

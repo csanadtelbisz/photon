@@ -9,7 +9,7 @@
     <Border x:Name="Header" DockPanel.Dock="Top" Padding="6,4" BorderBrush="{DynamicResource PhotonBorder}" BorderThickness="0,0,0,1"
             DragDrop.AllowDrop="True"
             Background="{DynamicResource PhotonPanelHeaderBg}">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
         <Button Classes="icon" Click="OnRefresh" ToolTip.Tip="Refresh (F5)">
           <PathIcon Classes="small" Data="{StaticResource IconRefresh}" />
         </Button>
@@ -22,22 +22,26 @@
             <PathIcon Classes="small" Data="{StaticResource IconHeartFilled}" IsVisible="{Binding IsFavorite}" Foreground="#E5484D" />
           </Panel>
         </Button>
-        <TextBox x:Name="PathBox" Grid.Column="3" Text="{Binding PathText, Mode=TwoWay}" VerticalAlignment="Center"
+        <ToggleButton Grid.Column="3" Classes="icon" IsChecked="{Binding List.IncludeSubfolders, Mode=TwoWay}"
+                      ToolTip.Tip="Show files in subfolders">
+          <PathIcon Classes="small" Data="{StaticResource IconSubfolders}" />
+        </ToggleButton>
+        <TextBox x:Name="PathBox" Grid.Column="4" Text="{Binding PathText, Mode=TwoWay}" VerticalAlignment="Center"
                  KeyDown="OnPathKeyDown" GotFocus="OnPathGotFocus" />
-        <Button Grid.Column="4" Classes="icon" Click="OnFilterClicked" ToolTip.Tip="Filter">
+        <Button Grid.Column="5" Classes="icon" Click="OnFilterClicked" ToolTip.Tip="Filter">
           <Panel>
             <PathIcon Classes="small" Data="{StaticResource IconFilter}" />
             <Ellipse Width="6" Height="6" Fill="DodgerBlue" HorizontalAlignment="Right" VerticalAlignment="Top"
                      IsVisible="{Binding List.IsFiltered}" />
           </Panel>
         </Button>
-        <Button Grid.Column="5" Classes="icon" Click="OnSortClicked" ToolTip.Tip="Sort by">
+        <Button Grid.Column="6" Classes="icon" Click="OnSortClicked" ToolTip.Tip="Sort by">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Classes="small" Data="{StaticResource IconSort}" />
             <TextBlock Text="{Binding SortLabel}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="6" Classes="icon" Click="OnSortDirection" ToolTip.Tip="Sort direction">
+        <Button Grid.Column="7" Classes="icon" Click="OnSortDirection" ToolTip.Tip="Sort direction">
           <Panel>
             <PathIcon Classes="small" Data="{StaticResource IconArrowDown}" IsVisible="{Binding List.SortAscending}" />
             <PathIcon Classes="small" Data="{StaticResource IconArrowUp}" IsVisible="{Binding !List.SortAscending}" />

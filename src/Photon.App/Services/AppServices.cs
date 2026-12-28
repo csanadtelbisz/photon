@@ -35,6 +35,11 @@ public sealed class AppServices
     public TimeInfoService TimeInfos { get; }
     public ViewModels.VideoPlayerViewModel? ActiveVideo { get; set; }
 
+    /// <summary>Set by the main view model. Asks, recycles the files, and returns true when any were deleted.</summary>
+    public Func<IEnumerable<string>, Task<bool>>? DeleteFiles { get; set; }
+
+    public Action<IEnumerable<string>>? CopyFiles { get; set; }
+
     public event Action<string>? SettingsChanged;
     public event Action<string>? MainPanelRequested;
     public event Action<string>? MapRequested;

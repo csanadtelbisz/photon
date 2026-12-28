@@ -67,6 +67,8 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         TopGroup.Items.CollectionChanged += (_, _) => RecordNavigationState();
         BottomGroup.Items.CollectionChanged += (_, _) => RecordNavigationState();
 
+        services.DeleteFiles = DeleteFilesAsync;
+        services.CopyFiles = paths => _copiedFilePaths = paths.ToArray();
         Actions.FolderRenamed += async (_, e) => await OnFolderRenamedAsync(e.Old, e.New);
         Actions.FolderCreated += async (_, e) => await OnFolderCreatedAsync(e.Parent, e.Created);
         RegisterCommands();
@@ -359,11 +361,11 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
             if (await Folders.Tree.FindAsync(folder!) is { } node) await node.ReloadChildrenAsync();
     }
 
-    public async Task DeleteFilesAsync(IEnumerable<string> paths)
+    public async Task<bool> DeleteFilesAsync(IEnumerable<string> paths)
     {
         var files = paths.Distinct(Photon.Core.IO.PathKey.Comparer).Where(File.Exists).ToList();
-        if (files.Count == 0) return;
-        if (!await Services.Dialogs.ConfirmAsync("Move to Recycle Bin", $"Move {files.Count} selected file(s) to the recycle bin?", "Move to Recycle Bin")) return;
+        if (files.Count == 0) return false;
+        if (!await Services.Dialogs.ConfirmAsync("Move to Recycle Bin", $"Move {files.Count} selected file(s) to the recycle bin?", "Move to Recycle Bin")) return false;
         var failures = new List<string>();
         foreach (var file in files)
         {
@@ -374,6 +376,7 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
                      .Where(t => files.Any(path => Photon.Core.IO.PathKey.Equal(t.Path, Path.GetDirectoryName(path) ?? ""))))
             await tab.RefreshAsync();
         if (failures.Count > 0) await Services.Dialogs.ShowErrorAsync("Some files could not be deleted", string.Join("\n", failures));
+        return failures.Count < files.Count;
     }
 
     private bool CopySelectedFiles()

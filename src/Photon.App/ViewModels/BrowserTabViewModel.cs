@@ -52,6 +52,9 @@ public sealed partial class BrowserTabViewModel : TabItemViewModel, ICurrentFile
                 case nameof(ThumbnailListViewModel.TotalBytes):
                     OnPropertyChanged(nameof(DirectoryText));
                     break;
+                case nameof(ThumbnailListViewModel.TaggedCount):
+                    OnPropertyChanged(nameof(TaggedText));
+                    break;
             }
         };
         services.Favorites.Changed += (_, _) => IsFavorite = Path.Length > 0 && services.Favorites.IsFavorite(Path);
@@ -68,6 +71,8 @@ public sealed partial class BrowserTabViewModel : TabItemViewModel, ICurrentFile
 
     public string DirectoryText => $"{List.TotalCount} files ({ByteSize.Format(List.TotalBytes)})";
 
+    public string TaggedText => $"{List.TaggedCount} tagged";
+
     public string SelectionText => $"{List.SelectedCount} selected ({ByteSize.Format(List.SelectedBytes)})";
 
     public event EventHandler? Navigated;
@@ -75,6 +80,7 @@ public sealed partial class BrowserTabViewModel : TabItemViewModel, ICurrentFile
     public async Task NavigateAsync(string path, bool startBackgroundWork = true)
     {
         path = PathKey.Normalize(path);
+        if (!PathKey.Equal(path, Path)) List.ResetSubfolders();
         Path = path;
         PathText = path;
         Title = PathKey.DisplayName(path);
@@ -112,34 +118,5 @@ public sealed partial class BrowserTabViewModel : TabItemViewModel, ICurrentFile
 
     public void ToggleSortDirection() => List.SetSort(List.SortField, !List.SortAscending);
 
-    public async Task RenameCurrentFileAsync()
-    {
-        if (List.CurrentItem is not { } item) return;
-        var name = await _services.Dialogs.PromptAsync("Rename file", "New file name:", item.Name, selectStemOnly: true);
-        if (name is null) return;
-        name = name.Trim();
-        if (name.Length == 0 || name == item.Name) return;
-
-        if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
-        {
-            await _services.Dialogs.ShowErrorAsync("Rename file", "The name contains characters that are not allowed.");
-            return;
-        }
-
-        var target = System.IO.Path.Combine(Path, name);
-        try
-        {
-            if (File.Exists(target) && !string.Equals(target, item.Entry.Path, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("A file with this name already exists.");
-            File.Move(item.Entry.Path, target);
-        }
-        catch (Exception ex)
-        {
-            await _services.Dialogs.ShowErrorAsync("Rename file", ex.Message);
-            return;
-        }
-
-        await List.RefreshAsync();
-        List.SelectByPath(target);
-    }
+    public Task RenameCurrentFileAsync() => List.RenameCurrentAsync();
 }

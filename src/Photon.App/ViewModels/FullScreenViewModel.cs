@@ -140,6 +140,45 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
 
     partial void OnZoomPercentChanged(double value) => OnPropertyChanged(nameof(HudText));
 
+    public event EventHandler? Emptied;
+
+    public bool IsFolderList => List.Path.Length > 0;
+
+    public async Task DeleteCurrentAsync()
+    {
+        if (!IsFolderList || List.CurrentItem is not { IsFolder: false } item || _services.DeleteFiles is not { } delete) return;
+        var path = item.Entry.Path;
+        var index = List.CurrentIndex;
+        if (item.IsVideo) SetVideo(null);
+        if (!await delete([path]))
+        {
+            if (item.IsVideo) await LoadCurrentAsync();
+            return;
+        }
+
+        if (List.Items.Any(i => Photon.Core.IO.PathKey.Equal(i.Entry.Path, path))) await List.RefreshAsync();
+        if (List.Items.Count == 0)
+        {
+            Emptied?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        List.MoveTo(Math.Clamp(index, 0, List.Items.Count - 1), false);
+    }
+
+    public async Task RenameCurrentAsync()
+    {
+        if (!IsFolderList || List.CurrentItem is not { IsFolder: false } item) return;
+        if (item.IsVideo) SetVideo(null);
+        await List.RenameCurrentAsync();
+        if (item.IsVideo && ReferenceEquals(List.CurrentItem, item)) await LoadCurrentAsync();
+    }
+
+    public void CopyCurrent()
+    {
+        if (List.CurrentItem is { IsFolder: false } item) _services.CopyFiles?.Invoke([item.Entry.Path]);
+    }
+
     public void Next() => List.MoveCurrent(1, false);
 
     public void Previous() => List.MoveCurrent(-1, false);
@@ -224,16 +263,16 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         var index = List.CurrentIndex;
         if (index < 0) return;
         var items = List.Items;
+        var settings = _services.Settings;
+        var ahead = Math.Clamp(settings.ViewerPreloadCount, 0, 20);
         var near = new List<Photon.Core.IO.FileEntry>();
-        var columns = Math.Max(1, List.Columns);
-        foreach (var d in new[] { 0, 1, -1, columns, -columns }.Distinct())
+        for (var d = 1; d <= ahead; d++)
         {
-            var i = index + d;
-            if (i >= 0 && i < items.Count) near.Add(items[i].Entry);
+            if (index + d < items.Count) near.Add(items[index + d].Entry);
+            if (index - d >= 0) near.Add(items[index - d].Entry);
         }
 
-        _images.Trim(near.Select(e => e.Path).ToList());
-        _images.Prefetch(near);
+        _images.Prefetch(items[index].Entry, near, Math.Clamp(settings.ViewerKeepCount, 1, 100));
     }
 
     private void QueueNeighborAndThumbnailPreload()

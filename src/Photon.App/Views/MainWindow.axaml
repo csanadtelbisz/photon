@@ -16,6 +16,7 @@
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" IsVisible="{Binding !IsMapActive}">
           <TextBlock Text="{Binding ActiveTab.DirectoryText}" Classes="muted" />
+          <TextBlock Text="{Binding ActiveTab.TaggedText}" Classes="muted" />
           <TextBlock Text="{Binding ActiveTab.SelectionText}" />
         </StackPanel>
       </Grid>

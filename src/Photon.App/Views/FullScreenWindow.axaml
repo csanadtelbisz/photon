@@ -17,6 +17,9 @@
       <TextBlock Text="{Binding HudText}" Foreground="#DDDDDD" FontSize="13" />
     </Border>
 
+    <PathIcon Data="{StaticResource IconBookmark}" IsVisible="{Binding List.CurrentItem.IsTagged}" Width="28" Height="28"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Foreground="#E53935" IsHitTestVisible="False" />
+
     <TextBlock Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                Foreground="#AAAAAA" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
                IsHitTestVisible="False" />

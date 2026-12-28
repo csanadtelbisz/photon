@@ -30,7 +30,8 @@ internal static class HeifDecoder
         if (maxDimension > 0 && Math.Max(sourceW, sourceH) > maxDimension)
             image.Resize(new MagickGeometry((uint)maxDimension, (uint)maxDimension));
 
-        var bytes = image.GetPixelsUnsafe().ToByteArray(PixelMapping.RGBA)
+        using var pixels = image.GetPixelsUnsafe();
+        var bytes = pixels.ToByteArray(PixelMapping.RGBA)
                     ?? throw new InvalidOperationException("Could not read HEIC pixels.");
         return new RawImage(bytes, (int)image.Width, (int)image.Height, sourceW, sourceH);
     }

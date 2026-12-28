@@ -38,6 +38,7 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
     [ObservableProperty] private SortField _sortField;
     [ObservableProperty] private bool _sortAscending;
     [ObservableProperty] private int _selectedCount;
+    [ObservableProperty] private int _taggedCount;
     [ObservableProperty] private long _selectedBytes;
     [ObservableProperty] private long _totalBytes;
     [ObservableProperty] private int _columns = 1;
@@ -45,6 +46,8 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
     [ObservableProperty] private bool _showVideos = true;
     [ObservableProperty] private bool _showTagged = true;
     [ObservableProperty] private bool _showUntagged = true;
+    [ObservableProperty] private bool _includeSubfolders;
+    private bool _suppressSubfolderReload;
 
     public ThumbnailListViewModel(AppServices services, bool imagesOnly = false)
     {
@@ -68,6 +71,18 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
     partial void OnShowVideosChanged(bool value) => ApplyFilter();
     partial void OnShowTaggedChanged(bool value) => ApplyFilter();
     partial void OnShowUntaggedChanged(bool value) => ApplyFilter();
+
+    partial void OnIncludeSubfoldersChanged(bool value)
+    {
+        if (!_suppressSubfolderReload && Path.Length > 0) _ = RefreshAsync();
+    }
+
+    public void ResetSubfolders()
+    {
+        _suppressSubfolderReload = true;
+        IncludeSubfolders = false;
+        _suppressSubfolderReload = false;
+    }
 
     private bool IsShown(ThumbnailItemViewModel item) =>
         (item.IsVideo ? ShowVideos : ShowPhotos) && (item.IsTagged ? ShowTagged : ShowUntagged);
@@ -102,7 +117,7 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
         List<FileEntry> folders = [];
         try
         {
-            (entries, folders) = await Task.Run(() => (DirectoryScanner.ScanFiles(path, cts.Token), DirectoryScanner.ScanFolders(path, cts.Token)), cts.Token);
+            (entries, folders) = await Task.Run(() => (DirectoryScanner.ScanFiles(path, cts.Token, IncludeSubfolders), DirectoryScanner.ScanFolders(path, cts.Token)), cts.Token);
             if (_imagesOnly) entries = entries.Where(e => !ImageFormats.IsVideo(e.Extension)).ToList();
         }
         catch (OperationCanceledException)
@@ -189,6 +204,37 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
     }
 
     public Task RefreshAsync() => LoadAsync(Path, keepSelection: true);
+
+    public async Task RenameCurrentAsync()
+    {
+        if (CurrentItem is not { IsFolder: false } item) return;
+        var name = await _services.Dialogs.PromptAsync("Rename file", "New file name:", item.Name, selectStemOnly: true);
+        if (name is null) return;
+        name = name.Trim();
+        if (name.Length == 0 || name == item.Name) return;
+
+        if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+        {
+            await _services.Dialogs.ShowErrorAsync("Rename file", "The name contains characters that are not allowed.");
+            return;
+        }
+
+        var target = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(item.Entry.Path) ?? Path, name);
+        try
+        {
+            if (File.Exists(target) && !string.Equals(target, item.Entry.Path, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("A file with this name already exists.");
+            File.Move(item.Entry.Path, target);
+        }
+        catch (Exception ex)
+        {
+            await _services.Dialogs.ShowErrorAsync("Rename file", ex.Message);
+            return;
+        }
+
+        await RefreshAsync();
+        SelectByPath(target);
+    }
 
     public void ReloadThumbnails()
     {
@@ -374,10 +420,10 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
     }
 
     /// <summary>Tags or untags the item and, when it is selected, every selected item with it, all to the opposite of the item's state.</summary>
-    public async Task ToggleTagAsync(ThumbnailItemViewModel item)
+    public async Task ToggleTagAsync(ThumbnailItemViewModel item, bool singleItem = false)
     {
         if (item.IsFolder || !_indexOf.ContainsKey(item)) return;
-        var targets = item.IsSelected ? SelectedItems.Where(i => !i.IsFolder).ToList() : [item];
+        var targets = item.IsSelected && !singleItem ? SelectedItems.Where(i => !i.IsFolder).ToList() : [item];
         var value = !item.IsTagged;
         var previous = targets.ToDictionary(t => t, t => t.IsTagged);
         foreach (var target in targets) target.IsTagged = value;
@@ -388,7 +434,8 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
             await _services.Dialogs.ShowErrorAsync("Save photo tags", ex.Message);
         }
 
-        if (IsFiltered) ApplyFilter();
+        UpdateTaggedCount();
+        if (IsFiltered && !singleItem) ApplyFilter();
     }
 
     private async Task LoadMetadataAsync(IReadOnlyList<ThumbnailItemViewModel> items, CancellationToken ct)
@@ -505,11 +552,14 @@ public sealed partial class ThumbnailListViewModel : ViewModelBase, ICurrentFile
         Items = visible;
         Tiles = [.. _folders, .. visible];
         TotalBytes = visible.Sum(i => i.Entry.Length);
+        UpdateTaggedCount();
         OnPropertyChanged(nameof(IsFiltered));
         OnPropertyChanged(nameof(FolderCount));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(CurrentIndex));
     }
+
+    private void UpdateTaggedCount() => TaggedCount = Items.Count(i => i.IsTagged);
 
     private async Task LoadDatesAsync()
     {
