@@ -44,6 +44,7 @@ public partial class FullScreenWindow : Window
         RegisterCommands();
 
         AddHandler(KeyDownEvent, OnKeyDownTunnel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnPointerPressedTunnel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnPointerMovedTunnel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, OnWheelTunnel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         PointerExited += (_, e) =>
@@ -150,6 +151,23 @@ public partial class FullScreenWindow : Window
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (_vm is null || FocusManager?.GetFocusedElement() is TextBox) return;
+        if (_vm.TryToggleBanner(e))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (ExternalApplicationRunner.TryHandle(_services!, _vm.List.CurrentItem is { IsFolder: false } item ? item.Entry : null,
+                _vm.List.CurrentIndex, _vm.List.TotalCount, e))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _vm.IsPanelVisible)
+        {
+            _vm.IsPanelVisible = false;
+            e.Handled = true;
+            return;
+        }
         if (_exitAppOnEscape && e.Key == Key.Escape)
         {
             _exitApplication?.Invoke();
@@ -172,6 +190,13 @@ public partial class FullScreenWindow : Window
 
         if (_vm.IsVideo) _services!.Hotkeys.TryHandle(e, Contexts.Video, Contexts.FullScreen);
         else _services!.Hotkeys.TryHandle(e, Contexts.FullScreen);
+    }
+
+    private void OnPointerPressedTunnel(object? sender, PointerPressedEventArgs e)
+    {
+        if (_vm is not { IsPanelVisible: true } || e.Source is not Visual source) return;
+        if (source.FindAncestorOfType<ZoomPanControl>(true) is not null || source.FindAncestorOfType<VideoSurface>(true) is not null)
+            _vm.IsPanelVisible = false;
     }
 
     private void OnPointerMovedTunnel(object? sender, PointerEventArgs e)

@@ -16,12 +16,15 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
 
     public PreferencesTabViewModel(AppServices services)
     {
+        Services = services;
         Title = "Preferences";
         Tooltip = "Preferences";
         CanClose = true;
         _all = Build(services);
         services.SettingsChanged += key =>
         {
+            if (key is nameof(AppSettings.ViewerBanners) or nameof(AppSettings.ExternalApplications))
+                _all.OfType<KeymapPreference>().FirstOrDefault()?.RefreshDynamic();
             if (_all.OfType<BoolPreference>().FirstOrDefault(p => p.SettingKey == key) is not { } pref) return;
             pref.Show(key switch
             {
@@ -32,6 +35,8 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
         };
         Recompute();
     }
+
+    public AppServices Services { get; }
 
     public ObservableCollection<string> Categories { get; } = [];
     public ObservableCollection<PreferenceItem> VisibleItems { get; } = [];
@@ -73,6 +78,8 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
                 v => { s.ViewerPreloadCount = (int)v; Changed(nameof(s.ViewerPreloadCount)); }),
             new NumberPreference("Full screen", "Photos to keep in memory", "How many recently viewed photos stay decoded in memory. The current photo and all preloaded photos are always kept.", s.ViewerKeepCount, 1, 100, 1,
                 v => { s.ViewerKeepCount = (int)v; Changed(nameof(s.ViewerKeepCount)); }),
+            new ViewerBannerPreference(services),
+            new ExternalAppsPreference(services),
 
             new ChoicePreference("Browsing", "Default sort order", "Sort field for thumbnail views.", Enum.GetNames<SortField>(), s.SortField.ToString(),
                 v => { s.SortField = Enum.Parse<SortField>(v); Changed(nameof(s.SortField)); }),
@@ -85,6 +92,17 @@ public sealed partial class PreferencesTabViewModel : TabItemViewModel
                 v => { s.AutoStartVideos = v; Changed(nameof(s.AutoStartVideos)); }, settingKey: nameof(s.AutoStartVideos)),
             new BoolPreference("Video", "Loop playback", "Play a video again from the start when it ends.", s.LoopVideos,
                 v => { s.LoopVideos = v; Changed(nameof(s.LoopVideos)); }, settingKey: nameof(s.LoopVideos)),
+            new TextPreference("Video", "FFmpeg path", "Full path of ffmpeg.exe. Leave empty to find ffmpeg on PATH.", s.FfmpegPath ?? "",
+                v => { s.FfmpegPath = string.IsNullOrWhiteSpace(v) ? null : v.Trim(); Changed(nameof(s.FfmpegPath)); }, keywords: "compress ffmpeg video"),
+            new NumberPreference("Video", "Video compression CRF", "Lower values produce higher quality and larger files.", s.VideoCompressionCrf, 0, 51, 1,
+                v => { s.VideoCompressionCrf = (int)v; Changed(nameof(s.VideoCompressionCrf)); }),
+            new ChoicePreference("Video", "Video compression preset", "FFmpeg encoding speed and compression tradeoff.",
+                ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"], s.VideoCompressionPreset,
+                v => { s.VideoCompressionPreset = v; Changed(nameof(s.VideoCompressionPreset)); }),
+            new NumberPreference("Video", "Concurrent compression jobs", "Number of FFmpeg jobs to run in parallel.", s.CompressionConcurrentJobs, 1, 16, 1,
+                v => { s.CompressionConcurrentJobs = (int)v; Changed(nameof(s.CompressionConcurrentJobs)); }),
+            new NumberPreference("Compression", "Photo maximum edge (pixels)", "Photos are scaled down so their longer edge is at most this many pixels, preserving aspect ratio. JPEG output uses high quality encoding.", s.PhotoMaxEdgePixels, 500, 20000, 100,
+                v => { s.PhotoMaxEdgePixels = (int)v; Changed(nameof(s.PhotoMaxEdgePixels)); }),
 
             new TextPreference("Metadata", "ExifTool path", "Full path of the exiftool executable. Leave empty to find it on PATH.", s.ExifToolPath ?? "",
                 v =>

@@ -40,6 +40,12 @@ public static class ImageDecoder
         }
     }
 
+    public static void EncodeJpeg(string inputPath, string outputPath, int maxDimension)
+    {
+        if (!IsHeif(inputPath)) throw new NotSupportedException("Direct JPEG encoding is only used for HEIF images.");
+        HeifDecoder.EncodeJpeg(inputPath, outputPath, maxDimension);
+    }
+
     public static RawImage DecodeBuffer(byte[] data, int maxDimension, int sourceWidth, int sourceHeight)
     {
         using var img = maxDimension > 0

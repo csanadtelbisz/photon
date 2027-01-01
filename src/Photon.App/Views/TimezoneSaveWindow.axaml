@@ -8,7 +8,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Margin="16">
     <StackPanel Spacing="8" Margin="0,0,0,8">
       <TextBlock Text="Review the files and date changes before saving." Classes="muted" />
-      <Grid ColumnDefinitions="*,150,150,34" ColumnSpacing="8">
+      <Grid ColumnDefinitions="*,Auto,Auto,34" ColumnSpacing="8">
         <TextBlock Grid.Column="1" Text="Original date" Classes="muted" />
         <TextBlock Grid.Column="2" Text="New date" Classes="muted" />
       </Grid>
@@ -17,7 +17,7 @@
       <ItemsControl ItemsSource="{Binding}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:TzSaveItemViewModel">
-            <Grid ColumnDefinitions="*,150,150,34" Margin="0,3" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto,34" Margin="0,3" ColumnSpacing="8">
               <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
               <TextBlock Grid.Column="1" Text="{Binding OriginalDate}" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2" Text="{Binding NewDateText}" VerticalAlignment="Center" />

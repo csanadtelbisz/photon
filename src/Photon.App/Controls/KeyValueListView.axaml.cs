@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Photon.App.ViewModels;
@@ -15,7 +16,7 @@ public partial class KeyValueListView : UserControl
     public KeyValueListView()
     {
         InitializeComponent();
-        AddHandler(PointerPressedEvent, OnGpsPointerPressed, RoutingStrategies.Tunnel, true);
+        AddHandler(PointerPressedEvent, OnRowPointerPressed, RoutingStrategies.Tunnel, true);
     }
 
     public event EventHandler<KeyValueRow>? ToggleRowClicked;
@@ -42,14 +43,39 @@ public partial class KeyValueListView : UserControl
         }
     }
 
-    private void OnGpsPointerPressed(object? sender, PointerPressedEventArgs e)
+    private void OnRowPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var row = (e.Source as Visual)?.FindAncestorOfType<Grid>(true)?.DataContext as KeyValueRow;
-        if (row is { IsGps: true })
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && row is { IsItem: true })
         {
-            GpsRowClicked?.Invoke(this, (row, e.KeyModifiers.HasFlag(KeyModifiers.Control)));
+            var anchor = e.Source as Control ?? this;
+            var menu = new ContextMenu
+            {
+                ItemsSource = new Control[]
+                {
+                    CopyItem("Copy tag", row.Key),
+                    CopyItem("Copy value", row.Value),
+                },
+            };
+            menu.Open(anchor);
             e.Handled = true;
+            return;
         }
+
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || row is not { IsGps: true }) return;
+        GpsRowClicked?.Invoke(this, (row, e.KeyModifiers.HasFlag(KeyModifiers.Control)));
+        e.Handled = true;
     }
+
+    private MenuItem CopyItem(string header, string value)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += async (_, _) =>
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null) await clipboard.SetTextAsync(value);
+        };
+        return item;
+    }
+
 }

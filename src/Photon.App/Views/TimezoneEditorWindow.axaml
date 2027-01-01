@@ -16,6 +16,12 @@
       <Setter Property="Height" Value="20" />
       <Setter Property="Padding" Value="0" />
     </Style>
+    <Style Selector="Border.tz-photo">
+      <Setter Property="Background" Value="{DynamicResource PhotonThumbBg}" />
+    </Style>
+    <Style Selector="Border.tz-photo.edited">
+      <Setter Property="Background" Value="#5A3512" />
+    </Style>
     <Style Selector="StackPanel.gap">
       <Setter Property="Opacity" Value="0.45" />
     </Style>
@@ -28,8 +34,14 @@
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto" Margin="14">
-    <TextBlock Text="Photos are grouped by time zone. Use the small buttons between photos to start a new time zone or to move the rest of a block into the next one."
-               Classes="muted" TextWrapping="Wrap" Margin="0,0,0,10" />
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+      <TextBlock Text="Photos are grouped by time zone. Use the small buttons between photos to start a new time zone or to move the rest of a block into the next one."
+                 Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+        <Button Content="Adjust all by time zone difference" Click="OnAdjustAll" />
+        <Button Content="Do not adjust by time zone difference" Click="OnDoNotAdjustAll" />
+      </StackPanel>
+    </Grid>
 
     <Panel Grid.Row="1">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -76,7 +88,7 @@
                             <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" />
                           </Button>
                         </StackPanel>
-                        <Border Grid.Column="1" Background="{DynamicResource PhotonThumbBg}" CornerRadius="4" Padding="4,4,4,0" Margin="0,0,4,0"
+                        <Border Grid.Column="1" Classes="tz-photo" Classes.edited="{Binding IsEdited}" CornerRadius="4" Padding="4,4,4,0" Margin="0,0,4,0"
                                 PointerPressed="OnTilePressed">
                           <Grid RowDefinitions="Auto,Auto,Auto">
                             <Border Height="92" CornerRadius="3" ClipToBounds="True">

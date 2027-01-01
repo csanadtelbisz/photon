@@ -25,6 +25,8 @@ public partial class ThumbnailTile : UserControl
         ThumbBox.Width = compact ? ThumbnailMetrics.StripThumbWidth : compactGrid ? ThumbnailMetrics.CompactThumbWidth : ThumbnailMetrics.ThumbWidth;
         ThumbBox.Height = compact ? ThumbnailMetrics.StripThumbHeight : compactGrid ? ThumbnailMetrics.CompactThumbHeight : ThumbnailMetrics.ThumbHeight;
         InfoRow.IsVisible = !compact && !compactGrid;
+        NameText.MaxLines = compact ? 2 : 1;
+        NameText.TextWrapping = compact ? Avalonia.Media.TextWrapping.Wrap : Avalonia.Media.TextWrapping.NoWrap;
         Width = compact ? ThumbnailMetrics.StripTileWidth : compactGrid ? ThumbnailMetrics.CompactTileWidth : ThumbnailMetrics.TileWidth;
         Height = double.NaN;
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;

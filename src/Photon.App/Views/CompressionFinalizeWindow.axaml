@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Photon.App.Views.CompressionFinalizeWindow"
+        Title="Finalize compression" Width="500" Height="260" MinWidth="420" MinHeight="220"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="*,Auto" Margin="18">
+    <StackPanel Spacing="12">
+      <TextBlock x:Name="ReadyCountText" FontWeight="SemiBold" />
+      <TextBlock Text="Choose how the compressed files should be finalized." TextWrapping="Wrap" />
+      <CheckBox x:Name="SuffixCheckBox" Content="File name suffix" IsChecked="True" IsCheckedChanged="OnSuffixChanged" />
+      <TextBox x:Name="SuffixBox" Text="_compressed" PlaceholderText="Suffix" />
+      <CheckBox x:Name="KeepOriginalCheckBox" Content="Keep original" IsChecked="False" />
+      <TextBlock x:Name="ValidationText" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
+    </StackPanel>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
+      <Button Content="Finalize" Classes="accent" Click="OnFinalize" MinWidth="95" />
+      <Button Content="Cancel" Click="OnCancel" MinWidth="85" />
+    </StackPanel>
+  </Grid>
+</Window>

@@ -111,6 +111,7 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
     public IEnumerable<PanelViewModel> AllPanels => TopGroup.AllPanels.Concat(BottomGroup.AllPanels);
 
     public event EventHandler<ThumbnailListViewModel>? FullScreenRequested;
+    public event Action<IReadOnlyList<FileEntry>>? BatchRenameRequested;
 
     public async Task InitializeAsync()
     {
@@ -751,7 +752,10 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
         });
         h.Register(Commands.RenameFile, Contexts.Thumbnails, () =>
         {
-            if (ActiveTab is { } t) _ = t.RenameCurrentFileAsync();
+            if (ActiveTab is not { } t) return;
+            var selected = t.List.SelectedItems.Where(i => !i.IsFolder).Select(i => i.Entry).ToList();
+            if (selected.Count > 1) BatchRenameRequested?.Invoke(selected);
+            else _ = t.RenameCurrentFileAsync();
         });
         h.Register(Commands.ToggleTag, Contexts.Thumbnails, () =>
         {
@@ -788,6 +792,7 @@ public sealed partial class MainViewModel : ViewModelBase, ICurrentFileSource
             if (ActiveTab is { } t) _ = t.RefreshAsync();
             if (Folders.Tree.Selected is { } n) _ = n.ReloadChildrenAsync();
         });
+        h.Register(Commands.OpenPreferences, Contexts.Global, OpenPreferences);
         h.Register(Commands.OpenViewer, Contexts.Thumbnails, OpenFullScreen);
         h.Register(Commands.OpenViewer, Contexts.Map, OpenMapPhotoFullScreen);
         h.Register(Commands.ToggleDualMonitor, Contexts.Thumbnails, ToggleDualMonitorMode);

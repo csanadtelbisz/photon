@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         {
             ShowFullScreen(vm, list, this);
         };
+        vm.BatchRenameRequested += files => _ = ShowBatchRenameAsync(vm, files);
         vm.Services.SettingsChanged += OnSettingsChanged;
         vm.Services.MainPanelRequested += vm.RevealPanel;
         vm.PickExifToolAsync = PickExifToolAsync;
@@ -111,6 +112,13 @@ public partial class MainWindow : Window
     {
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         if (_vm is null || IsTyping(focused)) return;
+        var current = _vm.CurrentItem is { IsFolder: false } item ? item.Entry : null;
+        if (ExternalApplicationRunner.TryHandle(_vm.Services, current, _vm.ActiveTab?.List.CurrentIndex ?? 0,
+                _vm.ActiveTab?.List.TotalCount ?? (current is null ? 0 : 1), e))
+        {
+            e.Handled = true;
+            return;
+        }
         var hotkeys = _vm.Services.Hotkeys;
         _vm.Services.Hotkeys.TryHandle(e, HotkeyContext.Resolve(focused as Avalonia.Visual) ?? hotkeys.CurrentContext);
     }
@@ -160,15 +168,28 @@ public partial class MainWindow : Window
         new ImageCompareWindow(_vm.Services, selected.ElementAtOrDefault(0), selected.ElementAtOrDefault(1), folder).Show(this);
     }
 
+    private void OnCompress(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.ActiveTab is not { } tab) return;
+        var files = tab.List.SelectedItems.Select(i => i.Entry).ToList();
+        if (files.Count == 0) files = tab.List.Items.Where(i => !i.IsFolder).Select(i => i.Entry).ToList();
+        if (files.Count == 0) return;
+        new CompressionWindow(_vm.Services, files).Show(this);
+    }
+
     private async void OnBatchRename(object? sender, RoutedEventArgs e)
     {
         if (_vm?.ActiveTab is not { } tab) return;
         var files = tab.List.SelectedItems.Select(i => i.Entry).ToList();
         if (files.Count == 0) files = tab.List.Items.Select(i => i.Entry).ToList();
         if (files.Count == 0) return;
+        await ShowBatchRenameAsync(_vm, files);
+    }
 
-        var renamed = await new BatchRenameWindow(_vm.Services, files).ShowAsync(this);
-        if (renamed) await tab.RefreshAsync();
+    private async Task ShowBatchRenameAsync(MainViewModel vm, IReadOnlyList<Photon.Core.IO.FileEntry> files)
+    {
+        var renamed = await new BatchRenameWindow(vm.Services, files).ShowAsync(this);
+        if (renamed && vm.ActiveTab is { } tab) await tab.RefreshAsync();
     }
 
     private void OnSynchronization(object? sender, RoutedEventArgs e)

@@ -22,10 +22,37 @@ public partial class ImageCompareWindow : Window
         HookView(RightZoom, LeftZoom);
         LeftZoom.HigherResolutionNeeded += (_, _) => _ = LoadFullAsync(true);
         RightZoom.HigherResolutionNeeded += (_, _) => _ = LoadFullAsync(false);
-        Closed += (_, _) => _images.Clear();
+        Closed += (_, _) =>
+        {
+            _images.Clear();
+            _viewModel?.Left.Video?.Dispose();
+            _viewModel?.Right.Video?.Dispose();
+        };
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) Close();
+            else if (e.Key == Key.Space && e.Source is not TextBox)
+            {
+                var left = _viewModel?.Left.Video;
+                var right = _viewModel?.Right.Video;
+                if (left is null && right is null) return;
+                var play = !(left?.IsPlaying == true || right?.IsPlaying == true);
+                left?.SetPlaying(play);
+                right?.SetPlaying(play);
+                e.Handled = true;
+            }
+            else if (e.Key is Key.D0 or Key.NumPad0)
+            {
+                LeftZoom.ZoomToFit();
+                RightZoom.ZoomToFit();
+                e.Handled = true;
+            }
+            else if (e.Key is Key.D1 or Key.NumPad1)
+            {
+                LeftZoom.ZoomToActual();
+                RightZoom.ZoomToActual();
+                e.Handled = true;
+            }
         };
     }
 
@@ -70,10 +97,11 @@ public partial class ImageCompareWindow : Window
 
     private void OnSideChanged(bool left, string? property)
     {
-        if (property != nameof(PhotoDiffSideViewModel.Photo) || _viewModel is null) return;
-        var entry = left ? _viewModel.Left.Photo : _viewModel.Right.Photo;
+        if (property is not (nameof(PhotoDiffSideViewModel.Photo) or nameof(PhotoDiffSideViewModel.Video)) || _viewModel is null) return;
+        var side = left ? _viewModel.Left : _viewModel.Right;
+        var entry = side.Photo;
         var zoom = left ? LeftZoom : RightZoom;
-        if (entry is null)
+        if (entry is null || side.IsVideo)
         {
             zoom.Source = null;
             zoom.SourceSize = default;

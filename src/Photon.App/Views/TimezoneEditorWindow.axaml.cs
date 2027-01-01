@@ -74,6 +74,10 @@ public partial class TimezoneEditorWindow : Window
         if ((sender as Control)?.DataContext is TzItemViewModel item) _vm?.MoveFirstBlockToNext(item);
     }
 
+    private void OnAdjustAll(object? sender, RoutedEventArgs e) => _vm?.SetAdjustDatesForEdited(true);
+
+    private void OnDoNotAdjustAll(object? sender, RoutedEventArgs e) => _vm?.SetAdjustDatesForEdited(false);
+
     private void OnToggleDateAdjust(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && (sender as Control)?.DataContext is TzItemViewModel item)

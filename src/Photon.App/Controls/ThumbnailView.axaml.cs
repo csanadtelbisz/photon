@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -11,6 +12,7 @@ using Photon.App.Services;
 using Photon.App.Views;
 using Photon.App.ViewModels;
 using Photon.Core.IO;
+using System.Diagnostics;
 
 namespace Photon.App.Controls;
 
@@ -25,6 +27,7 @@ public partial class ThumbnailView : UserControl
     private const double GridSpacing = 4;
 
     private readonly DispatcherTimer _tipTimer = new();
+    private readonly DispatcherTimer _dragScrollTimer = new() { Interval = TimeSpan.FromMilliseconds(45) };
     private readonly DispatcherTimer _dropClearTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private ThumbnailListViewModel? _model;
     private ThumbnailTile? _tipTile;
@@ -42,6 +45,7 @@ public partial class ThumbnailView : UserControl
     private bool _panelDropTarget;
     private string? _validationKey;
     private bool _validationResult;
+    private int _dragScrollDirection;
 
     public ThumbnailView()
     {
@@ -77,6 +81,7 @@ public partial class ThumbnailView : UserControl
         Scroller.PointerExited += (_, _) => HideTip();
         Scroller.SizeChanged += (_, _) => UpdateColumns();
         _tipTimer.Tick += OnTipTick;
+        _dragScrollTimer.Tick += (_, _) => ScrollAtDragEdge();
         _dropClearTimer.Tick += (_, _) => ClearDropTarget();
         ApplyMode();
     }
@@ -102,13 +107,12 @@ public partial class ThumbnailView : UserControl
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (_dragCandidate is not null && !_dragStarted && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+        if (!IsStrip && _dragCandidate is not null && !_dragStarted && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
             && IsDragDistance(e.GetPosition(this) - _dragStart))
         {
             _dragStarted = true;
             if (_dragPressEvent is { } press) StartDrag(press, _dragCandidate);
         }
-        if (IsStrip) { HideTip(); return; }
         var pos = e.GetPosition(this);
         var moved = Math.Abs(pos.X - _lastPos.X) + Math.Abs(pos.Y - _lastPos.Y) >= 3;
         var tile = (e.Source as Visual)?.FindAncestorOfType<ThumbnailTile>(true);
@@ -118,7 +122,7 @@ public partial class ThumbnailView : UserControl
         HideTip();
         _tipTile = tile;
         if (_tipTile?.DataContext is not ThumbnailItemViewModel) return;
-        var delay = MainVm.Of(this)?.Services.Settings.TooltipDelayMs ?? 300;
+        var delay = CurrentServices()?.Settings.TooltipDelayMs ?? 300;
         if (_tipTile is null || delay < 0) return;
         _tipTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delay));
         _tipTimer.Start();
@@ -128,13 +132,17 @@ public partial class ThumbnailView : UserControl
     {
         _tipTimer.Stop();
         if (_tipTile is not { IsPointerOver: true } tile || tile.DataContext is not ThumbnailItemViewModel item) return;
+        var services = CurrentServices();
         if (item.IsVideo) await item.EnsureDurationAsync();
-        if (MainVm.Of(this)?.Services is { } services) await item.EnsureTimeAsync(services.TimeInfos);
+        if (services is not null) await item.EnsureTimeAsync(services.TimeInfos);
         if (!tile.IsPointerOver || !ReferenceEquals(tile, _tipTile)) return;
         TipText.Text = item.Tooltip;
         TipPopup.IsOpen = true;
         _tipOpen = true;
     }
+
+    private AppServices? CurrentServices() => MainVm.Of(this)?.Services
+        ?? (TopLevel.GetTopLevel(this)?.DataContext as FullScreenViewModel)?.Services;
 
     private void HideTip()
     {
@@ -355,6 +363,7 @@ public partial class ThumbnailView : UserControl
             && paths.All(path => PathKey.Equal(Path.GetDirectoryName(path), _model.Path)))
         {
             _dropClearTimer.Stop();
+            UpdateDragAutoScroll(e);
             e.DragEffects = DragDropEffects.Move;
             e.Handled = true;
             return;
@@ -366,12 +375,17 @@ public partial class ThumbnailView : UserControl
             return;
         }
         _dropClearTimer.Stop();
+        UpdateDragAutoScroll(e);
         SetPanelDropTarget();
         e.DragEffects = e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? DragDropEffects.Move : DragDropEffects.Copy;
         e.Handled = true;
     }
 
-    private void OnPanelDragLeave(object? sender, DragEventArgs e) => ScheduleDropTargetClear();
+    private void OnPanelDragLeave(object? sender, DragEventArgs e)
+    {
+        StopDragAutoScroll();
+        ScheduleDropTargetClear();
+    }
 
     private async void OnPanelDrop(object? sender, DragEventArgs e)
     {
@@ -402,6 +416,7 @@ public partial class ThumbnailView : UserControl
             && paths.All(path => PathKey.Equal(Path.GetDirectoryName(path), _model.Path)))
         {
             _dropClearTimer.Stop();
+            UpdateDragAutoScroll(e);
             if (sender is ThumbnailTile tile)
                 SetOrderDropTarget(tile, e.GetPosition(tile).X >= tile.Bounds.Width / 2);
             e.DragEffects = DragDropEffects.Move;
@@ -415,6 +430,7 @@ public partial class ThumbnailView : UserControl
             return;
         }
         _dropClearTimer.Stop();
+        UpdateDragAutoScroll(e);
         SetDropTarget(target);
         e.DragEffects = e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? DragDropEffects.Move : DragDropEffects.Copy;
         e.Handled = true;
@@ -473,12 +489,44 @@ public partial class ThumbnailView : UserControl
     private void ClearDropTarget()
     {
         _dropClearTimer.Stop();
+        StopDragAutoScroll();
         HideOrderDropTarget();
         if (_dropItem is not null) _dropItem.IsDropTarget = false;
         _dropItem = null;
         _panelDropTarget = false;
         DropFrame.BorderThickness = new Thickness(0);
         DropFrame.BorderBrush = Brushes.Transparent;
+    }
+
+    private void UpdateDragAutoScroll(DragEventArgs e)
+    {
+        var point = e.GetPosition(Scroller);
+        const double edge = 38;
+        var size = Scroller.Bounds.Size;
+        if (IsStrip)
+            _dragScrollDirection = point.X < edge ? -1 : point.X > size.Width - edge ? 1 : 0;
+        else
+            _dragScrollDirection = point.Y < edge ? -1 : point.Y > size.Height - edge ? 1 : 0;
+        if (_dragScrollDirection == 0) _dragScrollTimer.Stop();
+        else if (!_dragScrollTimer.IsEnabled) _dragScrollTimer.Start();
+    }
+
+    private void ScrollAtDragEdge()
+    {
+        if (_dragScrollDirection == 0) return;
+        var offset = Scroller.Offset;
+        var extent = Scroller.Extent;
+        var viewport = Scroller.Viewport;
+        if (IsStrip)
+            Scroller.Offset = new Vector(Math.Clamp(offset.X + _dragScrollDirection * 24, 0, Math.Max(0, extent.Width - viewport.Width)), offset.Y);
+        else
+            Scroller.Offset = new Vector(offset.X, Math.Clamp(offset.Y + _dragScrollDirection * 24, 0, Math.Max(0, extent.Height - viewport.Height)));
+    }
+
+    private void StopDragAutoScroll()
+    {
+        _dragScrollDirection = 0;
+        _dragScrollTimer.Stop();
     }
 
     private void SetOrderDropTarget(ThumbnailTile tile, bool after)
@@ -527,7 +575,7 @@ public partial class ThumbnailView : UserControl
         {
             if (_model is { } model) await model.ToggleTagAsync(item);
         };
-        var openDiff = new MenuItem { Header = "Open photo diff viewer", IsEnabled = selectedPhotos.Count <= 2 };
+        var openDiff = new MenuItem { Header = "Open diff viewer", IsEnabled = selectedPhotos.Count <= 2 };
         openDiff.Click += (_, _) =>
         {
             var top = TopLevel.GetTopLevel(this) as Window;
@@ -535,6 +583,8 @@ public partial class ThumbnailView : UserControl
             var folder = _model?.Path;
             new ImageCompareWindow(main.Services, selectedPhotos.ElementAtOrDefault(0), selectedPhotos.ElementAtOrDefault(1), folder).Show(top);
         };
+        var imageResources = new List<IDisposable>();
+        var openWith = CreateOpenWithMenu(main, item, imageResources);
         var menu = new ContextMenu
         {
             ItemsSource = new Control[]
@@ -544,8 +594,13 @@ public partial class ThumbnailView : UserControl
                 Menu("Move to directory...", async () => await TransferAsync(item, false)),
                 toggleTag,
                 Menu("Delete", async () => await main.DeleteFilesAsync(_model?.SelectedItems.Select(i => i.Entry.Path) ?? [item.Entry.Path])),
+                openWith,
                 new Separator(), openMap, openDiff,
             },
+        };
+        menu.Closed += (_, _) =>
+        {
+            foreach (var resource in imageResources) resource.Dispose();
         };
         menu.Open(anchor);
         if (main.Services.ExifTool.Service is not { } exif) return;
@@ -555,6 +610,36 @@ public partial class ThumbnailView : UserControl
             openMap.IsEnabled = Photon.Core.Metadata.MetadataValueFormatter.TryGetPosition(tags, out _, out _);
         }
         catch { }
+    }
+
+    private static MenuItem CreateOpenWithMenu(MainViewModel main, ThumbnailItemViewModel item, List<IDisposable> resources)
+    {
+        var entries = new List<Control>();
+        var explorer = new MenuItem { Header = "System file explorer" };
+        explorer.Click += (_, _) => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{item.Entry.Path}\"") { UseShellExecute = true });
+        entries.Add(explorer);
+
+        foreach (var app in main.Services.Settings.ExternalApplications)
+        {
+            Image? icon = null;
+            if (!string.IsNullOrWhiteSpace(app.IconBase64))
+            {
+                try
+                {
+                    var stream = new MemoryStream(Convert.FromBase64String(app.IconBase64));
+                    var bitmap = new Bitmap(stream);
+                    resources.Add(stream);
+                    resources.Add(bitmap);
+                    icon = new Image { Source = bitmap, Width = 20, Height = 20, Stretch = Stretch.Uniform };
+                }
+                catch { }
+            }
+            var menuItem = new MenuItem { Header = app.Name, Icon = icon };
+            menuItem.Click += async (_, _) => await ExternalApplicationRunner.LaunchAsync(main.Services, app, item.Entry, 0, 1);
+            entries.Add(menuItem);
+        }
+
+        return new MenuItem { Header = "Open with", ItemsSource = entries };
     }
 
     private async Task TransferAsync(ThumbnailItemViewModel clicked, bool copy)

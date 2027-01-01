@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.Input;
+using System.Collections.ObjectModel;
+using Photon.Core.Settings;
+using Photon.Core.Metadata;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Photon.App.Services;
 
@@ -16,6 +20,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
     private CancellationTokenSource? _cts;
     private ViewImage? _image;
     private bool _thumbnailPreloadStarted;
+    private IReadOnlyDictionary<string, string> _bannerTags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     public bool CurrentLoaded { get; private set; }
 
     [ObservableProperty] private VideoPlayerViewModel? _video;
@@ -30,7 +35,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _isHudPinned;
     [ObservableProperty] private bool _isHudHover;
 
-    public bool IsHudVisible => IsHudPinned || IsHudHover;
+    public bool IsHudVisible => IsHudPinned || IsHudHover || VisibleBanners.Count > 0;
     public bool IsVideo => Video is not null;
     public Avalonia.Thickness VideoBarMargin => new(0, 0, 0, IsStripVisible ? 160 : 56);
 
@@ -64,7 +69,9 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
     }
 
     public ThumbnailListViewModel List { get; }
+    public AppServices Services => _services;
     public PanelGroupViewModel SidePanels { get; }
+    public ObservableCollection<ViewerBannerDisplay> VisibleBanners { get; } = [];
 
     public string HudText
     {
@@ -77,6 +84,70 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public bool TryToggleBanner(KeyEventArgs e)
+    {
+        foreach (var banner in _services.Settings.ViewerBanners)
+        {
+            if (string.IsNullOrWhiteSpace(banner.Shortcut)) continue;
+            try
+            {
+                if (!KeyGesture.Parse(banner.Shortcut).Matches(e)) continue;
+                banner.IsVisible = !banner.IsVisible;
+                _services.NotifyChanged(nameof(AppSettings.ViewerBanners));
+                return true;
+            }
+            catch (FormatException) { }
+        }
+        return false;
+    }
+
+    private void RefreshBanners()
+    {
+        VisibleBanners.Clear();
+        var item = List.CurrentItem;
+        if (item is null)
+        {
+            OnPropertyChanged(nameof(IsHudVisible));
+            return;
+        }
+        var builtins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["FileName"] = item.Name,
+            ["FilePath"] = Path.GetFullPath(item.Entry.Path),
+            ["DirectoryPath"] = Path.GetDirectoryName(Path.GetFullPath(item.Entry.Path)) ?? "",
+            ["PhotonOrderInCurrentSort"] = (List.CurrentIndex + 1).ToString(),
+            ["PhotonNumberOfEntriesInCurrentScope"] = List.TotalCount.ToString(),
+            ["PhotonScale"] = Bitmap is null ? "" : $"{ZoomPercent:0}%",
+        };
+        foreach (var tag in _bannerTags) builtins.TryAdd(tag.Key, tag.Value);
+        foreach (var setting in _services.Settings.ViewerBanners.Where(b => b.IsVisible))
+            VisibleBanners.Add(new ViewerBannerDisplay(setting.Name, setting.Shortcut,
+                BannerTemplate.Expand(setting.Template, builtins)));
+        OnPropertyChanged(nameof(IsHudVisible));
+    }
+
+    private async Task LoadBannerTagsAsync(ThumbnailItemViewModel item, CancellationToken ct)
+    {
+        _bannerTags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (_services.ExifTool.Service is { } exif)
+        {
+            try
+            {
+                var tags = await exif.ReadAllAsync(item.Entry.Path, ct);
+                if (ct.IsCancellationRequested || !ReferenceEquals(List.CurrentItem, item)) return;
+                var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var tag in tags)
+                {
+                    values.TryAdd(tag.Name, tag.Value);
+                    values.TryAdd($"{tag.Group}:{tag.Name}", tag.Value);
+                }
+                _bannerTags = values;
+            }
+            catch { }
+        }
+        RefreshBanners();
+    }
+
     public event EventHandler? FileChanged;
 
     private void OnSettingChanged(string key)
@@ -85,6 +156,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
             or nameof(Photon.Core.Settings.AppSettings.MetadataTimestampFormat)
             or nameof(Photon.Core.Settings.AppSettings.MetadataGpsFormat))
             ((ExifPanelViewModel)_exifPanel).RefreshFavorites();
+        else if (key == nameof(AppSettings.ViewerBanners)) RefreshBanners();
     }
 
     public int MaxDimension
@@ -138,7 +210,11 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         IsPanelPinned = true;
     }
 
-    partial void OnZoomPercentChanged(double value) => OnPropertyChanged(nameof(HudText));
+    partial void OnZoomPercentChanged(double value)
+    {
+        OnPropertyChanged(nameof(HudText));
+        RefreshBanners();
+    }
 
     public event EventHandler? Emptied;
 
@@ -190,7 +266,11 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
     private void OnListChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ThumbnailListViewModel.CurrentItem)) _ = LoadCurrentAsync();
-        else if (e.PropertyName == nameof(ThumbnailListViewModel.CurrentIndex)) OnPropertyChanged(nameof(HudText));
+        else if (e.PropertyName == nameof(ThumbnailListViewModel.CurrentIndex))
+        {
+            OnPropertyChanged(nameof(HudText));
+            RefreshBanners();
+        }
     }
 
     public async Task LoadCurrentAsync()
@@ -201,6 +281,8 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         var item = List.CurrentItem;
         OnPropertyChanged(nameof(HudText));
         FileChanged?.Invoke(this, EventArgs.Empty);
+        _bannerTags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (item is not null) _ = LoadBannerTagsAsync(item, cts.Token);
 
         if (item is null)
         {
@@ -303,6 +385,7 @@ public sealed partial class FullScreenViewModel : ViewModelBase, IDisposable
         Bitmap = image?.Bitmap;
         if (old is { Cached: false }) old.DisposeLater();
         OnPropertyChanged(nameof(HudText));
+        RefreshBanners();
     }
 
     public void Dispose()

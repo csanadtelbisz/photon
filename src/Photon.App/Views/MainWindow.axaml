@@ -45,7 +45,8 @@
                     <MenuItem Header="_Synchronization" Click="OnSynchronization" />
                     <MenuItem Header="_Time zone editor" Click="OnTimezoneEditor" />
                     <MenuItem Header="_Map" Click="OnMap" />
-                    <MenuItem Header="Photo _diff viewer" Click="OnPhotoDiff" />
+                    <MenuItem Header="_Diff viewer" Click="OnPhotoDiff" />
+                    <MenuItem Header="_Compress files" Click="OnCompress" />
                     <Separator />
                     <MenuItem x:Name="PanelsMenu" Header="_Panels" />
                   </MenuFlyout>

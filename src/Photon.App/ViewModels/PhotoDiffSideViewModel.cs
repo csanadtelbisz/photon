@@ -10,10 +10,12 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
     [ObservableProperty] private string _pathText = "";
     [ObservableProperty] private FileEntry? _photo;
     [ObservableProperty] private string? _message;
+    [ObservableProperty] private VideoPlayerViewModel? _video;
 
     public PhotoDiffSideViewModel(AppServices services)
     {
-        Thumbnails = new ThumbnailListViewModel(services, imagesOnly: true);
+        _services = services;
+        Thumbnails = new ThumbnailListViewModel(services);
         Thumbnails.FolderActivated += (_, folder) => _ = OpenPathAsync(folder);
         Thumbnails.PropertyChanged += (_, e) =>
         {
@@ -27,14 +29,18 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
         };
     }
 
+    private readonly AppServices _services;
+
     public ThumbnailListViewModel Thumbnails { get; }
     public bool HasPhoto => Photo is not null;
+    public bool IsVideo => Photo is not null && ImageFormats.IsVideo(Photo.Extension);
+    public bool ShowImage => HasPhoto && !IsVideo;
+    public bool ShowVideo => HasPhoto && IsVideo;
     public string EmptyMessage => Message ?? "Choose a photo from the thumbnails below.";
 
     public async Task InitializeAsync(string? path)
     {
-        if (path is not null && File.Exists(path) && ImageFormats.IsSupported(Path.GetExtension(path))
-            && !ImageFormats.IsVideo(Path.GetExtension(path)))
+        if (path is not null && File.Exists(path) && ImageFormats.IsSupported(Path.GetExtension(path)))
         {
             var file = new FileInfo(path);
             await OpenPathAsync(file.FullName);
@@ -52,6 +58,8 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
         var path = text.Trim().Trim('"');
         if (Directory.Exists(path))
         {
+            Video?.Dispose();
+            Video = null;
             Photo = null;
             Message = null;
             PathText = Path.GetFullPath(path);
@@ -61,7 +69,7 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
             OnPropertyChanged(nameof(EmptyMessage));
             return;
         }
-        if (File.Exists(path) && ImageFormats.IsSupported(Path.GetExtension(path)) && !ImageFormats.IsVideo(Path.GetExtension(path)))
+        if (File.Exists(path) && ImageFormats.IsSupported(Path.GetExtension(path)))
         {
             var info = new FileInfo(path);
             if (!PathKey.Equal(Thumbnails.Path, info.DirectoryName)) await Thumbnails.LoadAsync(info.DirectoryName!);
@@ -70,6 +78,8 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
             return;
         }
         Photo = null;
+        Video?.Dispose();
+        Video = null;
         PathText = text;
         Message = "Invalid path. Enter a supported photo file or an existing folder.";
         OnPropertyChanged(nameof(HasPhoto));
@@ -78,19 +88,25 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
 
     public async Task SetPhotoAsync(FileEntry entry)
     {
-        if (ImageFormats.IsVideo(entry.Extension)) return;
         var folder = Path.GetDirectoryName(entry.Path);
         if (folder is not null && !PathKey.Equal(Thumbnails.Path, folder)) await Thumbnails.LoadAsync(folder);
+        Video?.Dispose();
+        Video = ImageFormats.IsVideo(entry.Extension) ? new VideoPlayerViewModel(_services, entry.Path) : null;
         Photo = entry;
         PathText = entry.Path;
         Message = null;
         OnPropertyChanged(nameof(HasPhoto));
+        OnPropertyChanged(nameof(IsVideo));
+        OnPropertyChanged(nameof(ShowImage));
+        OnPropertyChanged(nameof(ShowVideo));
         OnPropertyChanged(nameof(EmptyMessage));
     }
 
     public async Task RemovePhotoAsync()
     {
         var folder = Photo is { } photo ? Path.GetDirectoryName(photo.Path) : Thumbnails.Path;
+        Video?.Dispose();
+        Video = null;
         Photo = null;
         Message = null;
         if (folder is not null && Directory.Exists(folder))
@@ -100,6 +116,9 @@ public sealed partial class PhotoDiffSideViewModel : ViewModelBase
         }
         Thumbnails.DeselectAll();
         OnPropertyChanged(nameof(HasPhoto));
+        OnPropertyChanged(nameof(IsVideo));
+        OnPropertyChanged(nameof(ShowImage));
+        OnPropertyChanged(nameof(ShowVideo));
         OnPropertyChanged(nameof(EmptyMessage));
     }
 }

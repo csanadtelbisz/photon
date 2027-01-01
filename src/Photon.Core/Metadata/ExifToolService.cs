@@ -129,6 +129,16 @@ public sealed class ExifToolService : IDisposable
             throw new IOException($"ExifTool could not update metadata for {Path.GetFileName(file)}.");
     }
 
+    public async Task CopyMetadataFromAsync(string source, string destination, CancellationToken ct = default)
+    {
+        var sourcePath = Path.GetFullPath(source);
+        var destinationPath = Path.GetFullPath(destination);
+        if (!File.Exists(sourcePath)) throw new FileNotFoundException("The source file no longer exists.", sourcePath);
+        var output = await ExecuteAsync(["-TagsFromFile", sourcePath, "-all:all", "-overwrite_original", destinationPath], ct);
+        if (!output.Contains("1 image files updated", StringComparison.OrdinalIgnoreCase))
+            throw new IOException($"ExifTool could not copy metadata from {Path.GetFileName(sourcePath)} to {Path.GetFileName(destinationPath)}. {output.Trim()}");
+    }
+
     /// <summary>The capture time of every file in UTC, picked in the same tag order as <see cref="FastDateReader"/>.</summary>
     public async Task<Dictionary<string, DateTime>> ReadSortDatesAsync(IReadOnlyList<string> files, CancellationToken ct = default)
     {

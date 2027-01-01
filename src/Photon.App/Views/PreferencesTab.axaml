@@ -76,6 +76,70 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="Current banner and external app shortcuts" FontWeight="SemiBold" Margin="0,10,0,2" />
+                <ItemsControl ItemsSource="{Binding DynamicRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DynamicShortcutRow">
+                      <Grid ColumnDefinitions="230,160,*" Margin="0,3" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Kind}" Classes="muted" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="2" Text="{Binding Shortcut}" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:DataType="vm:ViewerBannerPreference">
+              <StackPanel Spacing="5" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="icon" Content="ⓘ" Click="OnBannerHelp" ToolTip.Tip="Explain banner variables and fallback syntax" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ViewerBannerRow">
+                      <Grid ColumnDefinitions="180,*,90,Auto" ColumnSpacing="6" Margin="0,3">
+                        <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Name" ToolTip.Tip="Banner name shown in its tooltip" />
+                        <TextBox Grid.Column="1" Text="{Binding Template, Mode=TwoWay}" PlaceholderText="Template" ToolTip.Tip="Text and $variables to display" />
+                        <TextBox Grid.Column="2" Text="{Binding Shortcut, Mode=TwoWay}" PlaceholderText="Shortcut" ToolTip.Tip="Shortcut to show or hide this banner" />
+                        <Button Grid.Column="3" Classes="icon" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete banner">
+                          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Add banner" Command="{Binding AddCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:DataType="vm:ExternalAppsPreference">
+              <StackPanel Spacing="5" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="icon" Content="ⓘ" Click="OnExternalAppsHelp" ToolTip.Tip="Explain external app parameter variables" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ExternalApplicationRow">
+                      <Grid ColumnDefinitions="42,140,220,*,90,Auto" ColumnSpacing="6" Margin="0,3">
+                        <Border Width="36" Height="36" CornerRadius="4" Background="{DynamicResource PhotonThumbBg}" VerticalAlignment="Center">
+                          <Image Source="{Binding Icon}" Width="30" Height="30" Stretch="Uniform" />
+                        </Border>
+                        <TextBox Grid.Column="1" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Application name" ToolTip.Tip="Editable application name" />
+                        <TextBox Grid.Column="2" Text="{Binding ExecutablePath, Mode=TwoWay}" PlaceholderText="Application file path" ToolTip.Tip="File selected for this application" />
+                        <TextBox Grid.Column="3" Text="{Binding Parameters, Mode=TwoWay}" PlaceholderText="$FilePath" ToolTip.Tip="Parameters template; use $FilePath and other variables" />
+                        <TextBox Grid.Column="4" Text="{Binding Shortcut, Mode=TwoWay}" PlaceholderText="Shortcut" ToolTip.Tip="Optional global shortcut" />
+                        <Button Grid.Column="5" Classes="icon" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete application">
+                          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Add External Application" Click="OnAddExternalApp" HorizontalAlignment="Left" />
               </StackPanel>
             </DataTemplate>
           </ItemsControl.DataTemplates>

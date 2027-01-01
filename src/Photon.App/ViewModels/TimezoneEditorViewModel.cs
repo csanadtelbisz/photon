@@ -64,6 +64,7 @@ public sealed partial class TzItemViewModel : ViewModelBase
     public bool ShowSame => HasDate && _owner.Core.StatusOf(Index) == TimezoneStatus.Same;
     public bool ShowDifferent => HasDate && _owner.Core.StatusOf(Index) == TimezoneStatus.Different;
     public bool ShowAdjustDates => HasDate && _owner.Core.StatusOf(Index) != TimezoneStatus.Same;
+    public bool IsEdited => ShowAdjustDates;
 
     public string ClockTooltip => HasDate ? "The metadata has no time zone offset." : "The metadata has no date, so no time zone can be saved.";
 
@@ -73,7 +74,7 @@ public sealed partial class TzItemViewModel : ViewModelBase
     {
         foreach (var name in new[]
         {
-            nameof(ShowGap), nameof(CanMoveNext), nameof(CanMoveFirstBlockNext), nameof(ShowSplit), nameof(ShowAdd), nameof(ShowSame), nameof(ShowDifferent), nameof(ShowAdjustDates),
+            nameof(ShowGap), nameof(CanMoveNext), nameof(CanMoveFirstBlockNext), nameof(ShowSplit), nameof(ShowAdd), nameof(ShowSame), nameof(ShowDifferent), nameof(ShowAdjustDates), nameof(IsEdited),
         })
             OnPropertyChanged(name);
     }
@@ -229,6 +230,11 @@ public sealed partial class TimezoneEditorViewModel : ViewModelBase, IDisposable
     public void OffsetsChanged() => RefreshState();
 
     public void RefreshPreviewState() => RefreshState();
+
+    public void SetAdjustDatesForEdited(bool value)
+    {
+        foreach (var item in _items.Where(item => item.ShowAdjustDates)) item.AdjustDates = value;
+    }
 
     public async Task<IReadOnlyList<TzSaveItemViewModel>> PrepareSaveAsync(CancellationToken ct = default)
     {

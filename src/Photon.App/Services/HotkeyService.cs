@@ -35,6 +35,7 @@ public static class Commands
     public const string ParentFolder = "folder.up";
     public const string ToggleTag = "file.toggleTag";
     public const string FocusCurrentFolder = "folder.focusCurrent";
+    public const string OpenPreferences = "preferences.open";
     public const string ViewerNext = "viewer.next";
     public const string ViewerPrev = "viewer.prev";
     public const string ViewerFirst = "viewer.first";
@@ -86,6 +87,7 @@ public sealed class HotkeyService
         [Commands.ParentFolder] = "Go to parent folder",
         [Commands.ToggleTag] = "Tag or untag selected photo",
         [Commands.FocusCurrentFolder] = "Focus current folder in folder tree",
+        [Commands.OpenPreferences] = "Open preferences",
         [Commands.ViewerNext] = "Viewer: next image",
         [Commands.ViewerPrev] = "Viewer: previous image",
         [Commands.ViewerFirst] = "Viewer: first image",
@@ -162,6 +164,7 @@ public sealed class HotkeyService
         (Commands.RenameFile, "F2", Contexts.FullScreen),
         (Commands.CopyFiles, "Ctrl+C", Contexts.FullScreen),
         (Commands.FocusCurrentFolder, "Alt+D1", Contexts.Thumbnails),
+        (Commands.OpenPreferences, "F12", Contexts.Global),
         (Commands.ViewerNext, "Right", Contexts.FullScreen),
         (Commands.ViewerNext, "PageDown", Contexts.FullScreen),
         (Commands.ViewerNext, "Space", Contexts.FullScreen),

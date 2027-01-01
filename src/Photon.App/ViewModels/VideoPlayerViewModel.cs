@@ -148,6 +148,18 @@ public sealed partial class VideoPlayerViewModel : ViewModelBase, IDisposable
         Poll();
     }
 
+    public void SetPlaying(bool playing)
+    {
+        if (!Engine.IsOpen)
+        {
+            _playWhenOpen = AutoStart != playing;
+            return;
+        }
+        if (playing && Engine.Position >= Engine.Duration - TimeSpan.FromMilliseconds(100)) Engine.Position = TimeSpan.Zero;
+        if (playing) Engine.Play(); else Engine.Pause();
+        Poll();
+    }
+
     [RelayCommand]
     public void ToggleMute() => IsMuted = !IsMuted;
 

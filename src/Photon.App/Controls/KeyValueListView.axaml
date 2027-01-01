@@ -34,17 +34,18 @@
               <TextBlock Text="{Binding Key}" Foreground="{DynamicResource PhotonAccent}" VerticalAlignment="Center" />
             </StackPanel>
           </Border>
-          <Grid IsVisible="{Binding IsItem}" Classes.gps="{Binding IsGps}" ColumnDefinitions="*,2*" Margin="10,2" ToolTip.Tip="{Binding Value}">
+          <Grid IsVisible="{Binding IsItem}" Classes.gps="{Binding IsGps}" ColumnDefinitions="*,2*" Margin="10,2"
+                ToolTip.Tip="{Binding Key}">
             <Grid.Styles>
               <Style Selector="Grid.gps"><Setter Property="Cursor" Value="Hand" /></Style>
             </Grid.Styles>
             <TextBlock Text="{Binding Key}" Classes="muted" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-            <SelectableTextBlock Grid.Column="1" Classes.gps="{Binding IsGps}" Text="{Binding Value}" TextWrapping="Wrap">
-              <SelectableTextBlock.Styles>
-                <Style Selector="SelectableTextBlock.gps"><Setter Property="Cursor" Value="Hand" /></Style>
-                <Style Selector="SelectableTextBlock.gps:pointerover"><Setter Property="Foreground" Value="DodgerBlue" /></Style>
-              </SelectableTextBlock.Styles>
-            </SelectableTextBlock>
+            <TextBlock Grid.Column="1" Classes.gps="{Binding IsGps}" Text="{Binding Value}" TextWrapping="Wrap">
+              <TextBlock.Styles>
+                <Style Selector="TextBlock.gps"><Setter Property="Cursor" Value="Hand" /></Style>
+                <Style Selector="TextBlock.gps:pointerover"><Setter Property="Foreground" Value="DodgerBlue" /></Style>
+              </TextBlock.Styles>
+            </TextBlock>
           </Grid>
         </Panel>
       </DataTemplate>

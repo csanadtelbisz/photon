@@ -78,6 +78,8 @@ public sealed class ActionRow
                               || s.Gesture.Contains(query, StringComparison.OrdinalIgnoreCase));
 }
 
+public sealed record DynamicShortcutRow(string Name, string Kind, string Shortcut);
+
 public sealed class KeymapPreference : PreferenceItem
 {
     private readonly AppServices _services;
@@ -98,10 +100,21 @@ public sealed class KeymapPreference : PreferenceItem
             Commit();
         });
         ApplyFilter("");
+        RefreshDynamic();
     }
 
     public ObservableCollection<ActionRow> VisibleRows { get; } = [];
+    public ObservableCollection<DynamicShortcutRow> DynamicRows { get; } = [];
     public IRelayCommand ResetCommand { get; }
+
+    public void RefreshDynamic()
+    {
+        DynamicRows.Clear();
+        foreach (var banner in _services.Settings.ViewerBanners.Where(item => !string.IsNullOrWhiteSpace(item.Shortcut)))
+            DynamicRows.Add(new DynamicShortcutRow(banner.Name, "Full screen banner", banner.Shortcut));
+        foreach (var app in _services.Settings.ExternalApplications.Where(item => !string.IsNullOrWhiteSpace(item.Shortcut)))
+            DynamicRows.Add(new DynamicShortcutRow(app.Name, "External app", app.Shortcut));
+    }
 
     public override bool Matches(string query) => base.Matches(query) || _rows.Any(r => r.Matches(query));
 

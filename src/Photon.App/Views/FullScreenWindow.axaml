@@ -12,10 +12,19 @@
     <TextBlock Text="{Binding Video.Message}" IsVisible="{Binding Video.Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                Foreground="#AAAAAA" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
 
-    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="10,5" CornerRadius="6"
-            Background="#99000000" IsHitTestVisible="False" IsVisible="{Binding IsHudVisible}">
-      <TextBlock Text="{Binding HudText}" Foreground="#DDDDDD" FontSize="13" />
-    </Border>
+    <ItemsControl ItemsSource="{Binding VisibleBanners}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+                  IsVisible="{Binding IsHudVisible}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ViewerBannerDisplay">
+          <Border Padding="10,5" CornerRadius="6" Background="#99000000" ToolTip.Tip="{Binding Tooltip}">
+            <TextBlock Text="{Binding Text}" Foreground="#DDDDDD" FontSize="13" />
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
 
     <PathIcon Data="{StaticResource IconBookmark}" IsVisible="{Binding List.CurrentItem.IsTagged}" Width="28" Height="28"
               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Foreground="#E53935" IsHitTestVisible="False" />
